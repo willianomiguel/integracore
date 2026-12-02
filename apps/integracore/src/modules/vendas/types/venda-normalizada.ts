@@ -23,4 +23,8 @@ export type VendaNormalizada = {
   utmSource?: string | null;
   utmMedium?: string | null;
   utmCampaign?: string | null;
+  utmContent?: string | null;
+  utmTerm?: string | null;
+  fbclid?: string | null;
+  clienteTelefone?: string | null;
 };

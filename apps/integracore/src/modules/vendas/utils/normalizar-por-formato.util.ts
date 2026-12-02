@@ -3,6 +3,7 @@ import { type GatewayPagamento } from 'src/modules/vendas/types/gateway-pagament
 import { type ResultadoNormalizacao } from 'src/modules/vendas/types/resultado-normalizacao';
 import { lerObjeto } from 'src/modules/vendas/utils/ler-objeto.util';
 import { lerTexto } from 'src/modules/vendas/utils/ler-texto.util';
+import { normalizarEventoHubla } from 'src/modules/vendas/utils/normalizar-evento-hubla.util';
 import { normalizarEventoAsaas } from 'src/modules/vendas/utils/normalizar-evento-asaas.util';
 import { normalizarEventoPagarme } from 'src/modules/vendas/utils/normalizar-evento-pagarme.util';
 import { normalizarEventoStripe } from 'src/modules/vendas/utils/normalizar-evento-stripe.util';
@@ -27,6 +28,8 @@ export const normalizarPorFormato = (
       return { gateway: 'ASAAS', resultado: normalizarEventoAsaas(item) };
     case 'pagarme':
       return { gateway: 'PAGARME', resultado: normalizarEventoPagarme(item) };
+    case 'hubla':
+      return { gateway: 'HUBLA', resultado: normalizarEventoHubla(item) };
     case 'generico':
       return {
         gateway: normalizarGateway(lerTexto(lerObjeto(item).gateway), 'OUTRO'),

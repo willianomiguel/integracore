@@ -10,7 +10,8 @@ import { montarChaveMetrica } from 'src/modules/trafego/utils/montar-chave-metri
 import { normalizarData } from 'src/modules/trafego/utils/normalizar-data.util';
 import { paraNumero } from 'src/modules/trafego/utils/para-numero.util';
 
-// Converte a resposta de /insights (level=campaign, time_increment=1) em métricas diárias.
+// Converte a resposta de /insights (level=ad, time_increment=1) em métricas diárias por anúncio.
+// Sem ad_id (relatório antigo por campanha), a chave continua por campanha.
 export const parsearInsightsMeta = (resposta: unknown): ResultadoParseMetricas => {
   const dados =
     typeof resposta === 'object' && resposta !== null
@@ -35,9 +36,14 @@ export const parsearInsightsMeta = (resposta: unknown): ResultadoParseMetricas =
     }
 
     const cliquesLink = paraNumero(linha.inline_link_clicks);
+    const idAnuncio = linha.ad_id ? String(linha.ad_id) : null;
 
     metricas.push({
-      chave: montarChaveMetrica({ origem: 'META_ADS', referencia: idCampanha, data }),
+      chave: montarChaveMetrica({
+        origem: 'META_ADS',
+        referencia: idAnuncio ? `${idCampanha}:${idAnuncio}` : idCampanha,
+        data,
+      }),
       data,
       origem: 'META_ADS',
       impressoes: Math.round(paraNumero(linha.impressions)),
@@ -48,6 +54,14 @@ export const parsearInsightsMeta = (resposta: unknown): ResultadoParseMetricas =
       gasto: paraNumero(linha.spend),
       pagina: null,
       campanha: { idExterno: idCampanha, nome: linha.campaign_name ?? undefined },
+      ...(idAnuncio
+        ? {
+            conjunto: linha.adset_name ?? null,
+            idConjunto: linha.adset_id ? String(linha.adset_id) : null,
+            anuncio: linha.ad_name ?? null,
+            idAnuncio,
+          }
+        : {}),
     });
   });
 

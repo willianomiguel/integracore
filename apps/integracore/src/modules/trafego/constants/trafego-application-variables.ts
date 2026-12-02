@@ -26,4 +26,11 @@ export default {
       'Obrigatório para usar o endpoint de ingestão de métricas: envie no cabeçalho x-trafego-token (ou ?token=). Vazio = endpoint desativado.',
     isSecret: true,
   },
+  TRAFEGO_LEAD_TOKEN: {
+    universalIdentifier: '2635731c-4ad1-4327-b436-86932e6f3730',
+    label: 'Tráfego — token do endpoint de leads',
+    description:
+      'Obrigatório para o endpoint de leads (cabeçalho x-trafego-token). Use só em chamadas de servidor (backend do IntegraTube, n8n), nunca no código do site. Vazio = endpoint desativado.',
+    isSecret: true,
+  },
 };

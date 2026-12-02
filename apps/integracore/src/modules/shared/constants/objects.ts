@@ -88,4 +88,10 @@ export const OBJECTS = {
     nameSingular: 'cofre',
     namePlural: 'cofres',
   },
+  funil: {
+    module: 'trafego',
+    universalIdentifier: '8eae78a1-e4f9-4ef6-9b08-57ec2e27b24b',
+    nameSingular: 'funil',
+    namePlural: 'funis',
+  },
 } as const;

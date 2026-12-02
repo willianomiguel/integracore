@@ -16,6 +16,7 @@ import {
   METRICAS_ON_CAMPANHA_FIELD_ID,
   VENDAS_ON_CAMPANHA_FIELD_ID,
 } from 'src/modules/trafego/constants/trafego-universal-identifiers';
+import { CRM_FUNIS_IDS } from 'src/modules/trafego/constants/crm-funis-ids';
 
 const CAMPOS = [
   CAMPANHA_NOME_FIELD_ID,
@@ -30,6 +31,8 @@ const CAMPOS = [
   CAMPANHA_LINK_FIELD_ID,
   METRICAS_ON_CAMPANHA_FIELD_ID,
   VENDAS_ON_CAMPANHA_FIELD_ID,
+  CRM_FUNIS_IDS.relacoes.funilOnCampanha,
+  CRM_FUNIS_IDS.relacoes.pessoasOnCampanha,
 ];
 
 const VIEW_FIELD_IDS = [
@@ -45,6 +48,8 @@ const VIEW_FIELD_IDS = [
   '9a383c2a-23bd-4441-ad92-79971425b8c2',
   '09d93680-cee8-488c-a0ae-6d447d2c0154',
   '031f0441-c4fa-4c9e-bd6f-a84062646024',
+  'deb1128a-8c6f-48ee-afe4-e050804161aa',
+  'a2bcebba-ba84-42db-8103-ce57c83bcdf0',
 ];
 
 export default defineView({

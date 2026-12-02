@@ -8,4 +8,5 @@ export const GATEWAY_OPCOES: OpcaoSelect<GatewayPagamento>[] = [
   { value: 'PAGARME', label: 'Pagar.me', color: 'green', position: 3 },
   { value: 'MANUAL', label: 'Manual', color: 'gray', position: 4 },
   { value: 'OUTRO', label: 'Outro', color: 'turquoise', position: 5 },
+  { value: 'HUBLA', label: 'Hubla', color: 'pink', position: 6 },
 ];

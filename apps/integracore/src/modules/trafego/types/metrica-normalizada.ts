@@ -14,4 +14,9 @@ export type MetricaNormalizada = {
   gasto: number;
   pagina: string | null;
   campanha: ReferenciaCampanha | null;
+  // Só nas linhas do Meta por anúncio.
+  conjunto?: string | null;
+  idConjunto?: string | null;
+  anuncio?: string | null;
+  idAnuncio?: string | null;
 };

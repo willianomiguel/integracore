@@ -30,6 +30,12 @@ const VENDAS_APPLICATION_VARIABLES = {
     description: 'Segredo aleatório incluído na URL do webhook cadastrada no Pagar.me (?token=...).',
     isSecret: true,
   },
+  HUBLA_WEBHOOK_TOKEN: {
+    universalIdentifier: 'b013ecc1-9fdc-44cc-8bde-d5ce8992b4a9',
+    label: 'Hubla — token do webhook',
+    description: 'Token de autenticação do webhook na Hubla (Integrações → webhook → Autenticação). Chega no cabeçalho x-hubla-token.',
+    isSecret: true,
+  },
 } as const;
 
 export default VENDAS_APPLICATION_VARIABLES;

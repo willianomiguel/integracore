@@ -14,4 +14,8 @@ describe('tokenIngestaoValido', () => {
     expect(tokenIngestaoValido({ headers: { 'x-trafego-token': 'errado' } }, 'abc')).toBe(false);
     expect(tokenIngestaoValido({}, 'abc')).toBe(false);
   });
+  it('sem aceitarQuery só vale o cabeçalho', () => {
+    expect(tokenIngestaoValido({ queryStringParameters: { token: 'abc' } }, 'abc', { aceitarQuery: false })).toBe(false);
+    expect(tokenIngestaoValido({ headers: { 'x-trafego-token': 'abc' } }, 'abc', { aceitarQuery: false })).toBe(true);
+  });
 });

@@ -42,6 +42,10 @@ describe('normalizarWebhookGenerico', () => {
         utmSource: 'instagram',
         utmMedium: 'stories',
         utmCampaign: 'black-friday',
+        utmContent: null,
+        utmTerm: null,
+        fbclid: null,
+        clienteTelefone: null,
       },
     });
   });

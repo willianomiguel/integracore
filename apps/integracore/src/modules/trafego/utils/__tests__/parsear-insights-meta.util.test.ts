@@ -41,6 +41,31 @@ describe('parsearInsightsMeta', () => {
     });
   });
 
+  it('linhas por anúncio ganham chave, conjunto e anúncio', () => {
+    const { metricas } = parsearInsightsMeta({
+      data: [
+        {
+          campaign_id: '120210',
+          campaign_name: 'Black Friday',
+          adset_id: '330',
+          adset_name: 'Público quente',
+          ad_id: '440',
+          ad_name: 'Vídeo depoimento',
+          date_start: '2026-11-14',
+          spend: '10',
+        },
+      ],
+    });
+
+    expect(metricas[0]).toMatchObject({
+      chave: 'meta:120210:440:2026-11-14',
+      conjunto: 'Público quente',
+      idConjunto: '330',
+      anuncio: 'Vídeo depoimento',
+      idAnuncio: '440',
+    });
+  });
+
   it('sem inline_link_clicks usa clicks e sem ações zera leads', () => {
     const { metricas } = parsearInsightsMeta({
       data: [{ campaign_id: '1', date_start: '2026-11-14', clicks: '7', spend: '1' }],

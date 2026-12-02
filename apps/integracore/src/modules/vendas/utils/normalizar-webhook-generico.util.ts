@@ -55,6 +55,10 @@ export const normalizarWebhookGenerico = (
       utmSource: lerTexto(dados.utmSource) ?? lerTexto(utm.source),
       utmMedium: lerTexto(dados.utmMedium) ?? lerTexto(utm.medium),
       utmCampaign: lerTexto(dados.utmCampaign) ?? lerTexto(utm.campaign),
+      utmContent: lerTexto(dados.utmContent) ?? lerTexto(utm.content),
+      utmTerm: lerTexto(dados.utmTerm) ?? lerTexto(utm.term),
+      fbclid: lerTexto(dados.fbclid),
+      clienteTelefone: lerTexto(dados.clienteTelefone),
     },
   };
 };

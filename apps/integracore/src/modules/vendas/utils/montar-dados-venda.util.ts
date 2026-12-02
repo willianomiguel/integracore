@@ -29,6 +29,10 @@ export const montarDadosVenda = (venda: VendaNormalizada): DadosVendaRegistro =>
     utmSource: venda.utmSource ?? undefined,
     utmMedium: venda.utmMedium ?? undefined,
     utmCampaign: venda.utmCampaign ?? undefined,
+    utmContent: venda.utmContent ?? undefined,
+    utmTerm: venda.utmTerm ?? undefined,
+    fbclid: venda.fbclid ?? undefined,
+    clienteTelefone: venda.clienteTelefone ?? undefined,
   };
 
   return Object.fromEntries(

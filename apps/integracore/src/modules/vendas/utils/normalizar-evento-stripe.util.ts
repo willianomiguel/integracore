@@ -36,6 +36,9 @@ const dadosComuns = (objeto: ObjetoJson) => {
     utmSource: lerTexto(metadata.utm_source),
     utmMedium: lerTexto(metadata.utm_medium),
     utmCampaign: lerTexto(metadata.utm_campaign),
+    utmContent: lerTexto(metadata.utm_content),
+    utmTerm: lerTexto(metadata.utm_term),
+    fbclid: lerTexto(metadata.fbclid),
   };
 };
 

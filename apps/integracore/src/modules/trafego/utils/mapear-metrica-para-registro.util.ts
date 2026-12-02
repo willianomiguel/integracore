@@ -18,5 +18,13 @@ export const mapearMetricaParaRegistro = (
   gasto: { amountMicros: reaisParaMicros(metrica.gasto), currencyCode: 'BRL' },
   pagina: metrica.pagina,
   chave: metrica.chave,
+  ...(metrica.idAnuncio
+    ? {
+        conjunto: metrica.conjunto ?? null,
+        idConjunto: metrica.idConjunto ?? null,
+        anuncio: metrica.anuncio ?? null,
+        idAnuncio: metrica.idAnuncio,
+      }
+    : {}),
   ...(campanha ? { campanhaId: campanha.id } : {}),
 });

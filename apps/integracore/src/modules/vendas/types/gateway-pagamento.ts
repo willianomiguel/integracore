@@ -3,5 +3,6 @@ export type GatewayPagamento =
   | 'MERCADO_PAGO'
   | 'ASAAS'
   | 'PAGARME'
+  | 'HUBLA'
   | 'MANUAL'
   | 'OUTRO';

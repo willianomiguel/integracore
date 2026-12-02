@@ -1,6 +1,6 @@
 import { META_GRAPH_API_VERSAO } from 'src/modules/trafego/constants/trafego-constantes';
 
-// URL do relatório diário por campanha da Graph API (o token vai no cabeçalho, não na URL).
+// URL do relatório diário por anúncio da Graph API (o token vai no cabeçalho, não na URL).
 export const montarUrlInsightsMeta = ({
   idConta,
   desde,
@@ -11,10 +11,10 @@ export const montarUrlInsightsMeta = ({
   ate: string;
 }): string => {
   const parametros = new URLSearchParams({
-    level: 'campaign',
+    level: 'ad',
     time_increment: '1',
     fields:
-      'campaign_id,campaign_name,spend,impressions,clicks,inline_link_clicks,actions,date_start,date_stop',
+      'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,inline_link_clicks,actions,date_start,date_stop',
     time_range: JSON.stringify({ since: desde, until: ate }),
     limit: '500',
   });

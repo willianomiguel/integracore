@@ -1,6 +1,7 @@
 import { defineObject, FieldType } from 'integra-sdk/define';
 
 import { OBJECTS } from 'src/modules/shared/constants/objects';
+import { CRM_FUNIS_IDS } from 'src/modules/trafego/constants/crm-funis-ids';
 import {
   METRICA_CHAVE_FIELD_ID,
   METRICA_CLIQUES_FIELD_ID,
@@ -103,6 +104,38 @@ export default defineObject({
       label: 'Chave',
       description: 'Chave única da linha (ex.: meta:<id>:<data>) — evita duplicar ao reenviar',
       icon: 'IconKey',
+      isNullable: true,
+    },
+    {
+      universalIdentifier: CRM_FUNIS_IDS.metrica.conjunto,
+      type: FieldType.TEXT,
+      name: 'conjunto',
+      label: 'Conjunto de anúncios',
+      icon: 'IconStack2',
+      isNullable: true,
+    },
+    {
+      universalIdentifier: CRM_FUNIS_IDS.metrica.idConjunto,
+      type: FieldType.TEXT,
+      name: 'idConjunto',
+      label: 'ID do conjunto',
+      icon: 'IconHash',
+      isNullable: true,
+    },
+    {
+      universalIdentifier: CRM_FUNIS_IDS.metrica.anuncio,
+      type: FieldType.TEXT,
+      name: 'anuncio',
+      label: 'Anúncio',
+      icon: 'IconAd',
+      isNullable: true,
+    },
+    {
+      universalIdentifier: CRM_FUNIS_IDS.metrica.idAnuncio,
+      type: FieldType.TEXT,
+      name: 'idAnuncio',
+      label: 'ID do anúncio',
+      icon: 'IconHash',
       isNullable: true,
     },
   ],

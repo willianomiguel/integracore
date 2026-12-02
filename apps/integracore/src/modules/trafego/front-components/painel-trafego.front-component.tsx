@@ -11,9 +11,11 @@ import { ROTULO_PLATAFORMA } from 'src/modules/trafego/constants/trafego-constan
 import { PAINEL_TRAFEGO_FRONT_COMPONENT_ID } from 'src/modules/trafego/constants/trafego-universal-identifiers';
 import { carregarDadosPainel } from 'src/modules/trafego/services/carregar-dados-painel.service';
 import { type DadosPainel } from 'src/modules/trafego/types/dados-painel';
+import { agregarPorAnuncio } from 'src/modules/trafego/utils/agregar-por-anuncio.util';
 import { agregarPorDia } from 'src/modules/trafego/utils/agregar-por-dia.util';
 import { agregarPorPlataforma } from 'src/modules/trafego/utils/agregar-por-plataforma.util';
 import { calcularIndicadores } from 'src/modules/trafego/utils/calcular-indicadores.util';
+import { calcularResumoExecutivo } from 'src/modules/trafego/utils/calcular-resumo-executivo.util';
 import { dataNoFuso } from 'src/modules/trafego/utils/data-no-fuso.util';
 import { formatarMoedaBrl } from 'src/modules/trafego/utils/formatar-moeda-brl.util';
 import { formatarNumero } from 'src/modules/trafego/utils/formatar-numero.util';
@@ -23,6 +25,7 @@ import { montarLinhasPainel } from 'src/modules/trafego/utils/montar-linhas-pain
 import { somarDias } from 'src/modules/trafego/utils/somar-dias.util';
 import { somarMetricas } from 'src/modules/trafego/utils/somar-metricas.util';
 import { CabecalhoPainel } from 'src/modules/shared/components/cabecalho-painel';
+import { Titulo } from 'src/modules/shared/components/titulo';
 import { IndicadoresPrincipais } from 'src/modules/shared/components/indicadores-principais';
 import { IndicadoresSecundarios } from 'src/modules/shared/components/indicadores-secundarios';
 
@@ -98,7 +101,22 @@ const PainelTrafego = () => {
       .map(([plataforma, valores]) => ({ plataforma, valores }))
       .sort((a, b) => b.valores.gasto - a.valores.gasto);
 
+    const executivo = calcularResumoExecutivo({
+      vendas: estado.dados.vendasPeriodo,
+      gasto: totais.gasto,
+      datasCliente: estado.dados.datasCliente,
+      inicio,
+      fim: hoje,
+    });
+    const anuncios = agregarPorAnuncio(estado.dados.anuncios, estado.dados.vendasPorConteudo).slice(0, 20);
+    const nomeCampanha: Record<string, string | null> = Object.fromEntries(
+      campanhas.map((campanha) => [campanha.id, campanha.nome]),
+    );
+
     return {
+      executivo,
+      anuncios,
+      nomeCampanha,
       totais,
       receita,
       quantidadeVendas,
@@ -107,7 +125,7 @@ const PainelTrafego = () => {
       porDia: agregarPorDia(metricas),
       porPlataforma,
     };
-  }, [estado]);
+  }, [estado, inicio, hoje]);
 
   const estilos = {
     pagina: {
@@ -224,7 +242,7 @@ const PainelTrafego = () => {
     <main style={estilos.pagina}>
       <CabecalhoPainel
         titulo="Tráfego"
-        descricao={`${inicio.split('-').reverse().join('/')} a ${hoje.split('-').reverse().join('/')} · receita = vendas aprovadas ligadas às campanhas`}
+        descricao={`${inicio.split('-').reverse().join('/')} a ${hoje.split('-').reverse().join('/')}`}
         acoes={
         <div style={estilos.acoes} role="group" aria-label="Período">
           {PERIODOS.map((periodo) => (
@@ -274,6 +292,53 @@ const PainelTrafego = () => {
         <Callout status="warning" title="Vendas indisponíveis" description={estado.dados.avisoVendas} />
       ) : null}
 
+      {resumo && estado.tipo === 'pronto' && estado.dados.avisoVisaoGeral ? (
+        <Callout status="warning" title="Visão geral indisponível" description={estado.dados.avisoVisaoGeral} />
+      ) : null}
+
+      {resumo && estado.tipo === 'pronto' && !estado.dados.avisoVisaoGeral ? (
+        <section style={estilos.secao} aria-label="Visão geral">
+          <Titulo
+            nivel="secao"
+            titulo="Visão geral"
+            descricao="Todas as vendas do período, de qualquer origem, contra todo o gasto em anúncios"
+          />
+          <IndicadoresPrincipais
+            rotulo="Visão geral do período"
+            itens={[
+              {
+                titulo: 'Faturamento',
+                valor: formatarMoedaBrl(resumo.executivo.faturamento),
+                detalhe: 'tudo que foi pago, inclusive o que foi devolvido depois',
+              },
+              {
+                titulo: 'Receita líquida',
+                valor: formatarMoedaBrl(resumo.executivo.receitaLiquida),
+                detalhe: 'o que ficou, sem taxas e sem devoluções',
+              },
+              {
+                titulo: 'Vendas por R$ 1 gasto',
+                valor: formatarRoas(resumo.executivo.mer),
+                detalhe: 'todas as vendas aprovadas ÷ gasto em anúncios',
+              },
+              { titulo: 'Custo por cliente novo', valor: formatarMoedaBrl(resumo.executivo.cac), detalhe: 'gasto ÷ clientes novos' },
+            ]}
+          />
+          <IndicadoresSecundarios
+            rotulo="Outros números da visão geral"
+            itens={[
+              { titulo: 'Gasto em anúncios', valor: formatarMoedaBrl(resumo.executivo.gasto) },
+              { titulo: 'Clientes novos', valor: formatarNumero(resumo.executivo.novosClientes) },
+              {
+                titulo: 'Reembolsos e chargebacks',
+                valor: formatarMoedaBrl(resumo.executivo.devolvido),
+                detalhe: `${formatarNumero(resumo.executivo.quantidadeDevolvidas)} ${resumo.executivo.quantidadeDevolvidas === 1 ? 'venda' : 'vendas'}`,
+              },
+            ]}
+          />
+        </section>
+      ) : null}
+
       {resumo && resumo.linhas.length === 0 ? (
         <Callout
           status="info"
@@ -284,13 +349,18 @@ const PainelTrafego = () => {
 
       {resumo && resumo.linhas.length > 0 ? (
         <>
+          <Titulo
+            nivel="secao"
+            titulo="Campanhas"
+            descricao="Só as vendas ligadas às campanhas pela UTM"
+          />
           <IndicadoresPrincipais
             rotulo="Indicadores principais de tráfego"
             itens={[
               { titulo: 'Gasto', valor: formatarMoedaBrl(resumo.totais.gasto) },
               { titulo: 'Receita', valor: formatarMoedaBrl(resumo.receita), detalhe: 'vendas aprovadas das campanhas' },
-              { titulo: 'ROAS', valor: formatarRoas(resumo.indicadores.roas), detalhe: 'receita ÷ gasto' },
-              { titulo: 'CPA', valor: formatarMoedaBrl(resumo.indicadores.cpa), detalhe: 'gasto ÷ vendas (ou conversões)' },
+              { titulo: 'Vendas por R$ 1 gasto', valor: formatarRoas(resumo.indicadores.roas), detalhe: 'só vendas das campanhas ÷ gasto' },
+              { titulo: 'Custo por venda', valor: formatarMoedaBrl(resumo.indicadores.cpa), detalhe: 'gasto ÷ vendas (ou conversões)' },
             ]}
           />
 
@@ -349,17 +419,17 @@ const PainelTrafego = () => {
               <table style={estilos.tabela}>
                 <thead>
                   <tr>
-                    <th style={{ ...estilos.th, textAlign: 'left' }}>Campanha</th>
-                    <th style={{ ...estilos.th, textAlign: 'left' }}>Plataforma</th>
-                    <th style={estilos.th}>Gasto</th>
-                    <th style={estilos.th}>Cliques</th>
-                    <th style={estilos.th}>CTR</th>
-                    <th style={estilos.th}>Leads</th>
-                    <th style={estilos.th}>CPL</th>
-                    <th style={estilos.th}>Vendas</th>
-                    <th style={estilos.th}>Receita</th>
-                    <th style={estilos.th}>CPA</th>
-                    <th style={estilos.th}>ROAS</th>
+                    <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Campanha</th>
+                    <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Plataforma</th>
+                    <th scope="col" style={estilos.th}>Gasto</th>
+                    <th scope="col" style={estilos.th}>Cliques</th>
+                    <th scope="col" style={estilos.th}>Taxa de clique</th>
+                    <th scope="col" style={estilos.th}>Leads</th>
+                    <th scope="col" style={estilos.th}>Custo por lead</th>
+                    <th scope="col" style={estilos.th}>Vendas</th>
+                    <th scope="col" style={estilos.th}>Receita</th>
+                    <th scope="col" style={estilos.th}>Custo por venda</th>
+                    <th scope="col" style={estilos.th}>Vendas por R$ 1 gasto</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -403,6 +473,78 @@ const PainelTrafego = () => {
               </table>
             </div>
           </section>
+
+          {resumo.anuncios.length > 0 ? (
+            <section style={estilos.secao} aria-label="Resultado por anúncio">
+              <Heading level={2} size="lg">
+                Por anúncio
+              </Heading>
+              <Text size="sm" color="tertiary">
+                Os 20 anúncios do Meta com mais gasto. A venda só conta para o anúncio quando o link do anúncio leva o
+                código dele (padrão de UTM no README do módulo).
+              </Text>
+              <div style={estilos.tabelaWrapper}>
+                <table style={estilos.tabela}>
+                  <thead>
+                    <tr>
+                      <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Anúncio</th>
+                      <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Conjunto</th>
+                      <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Campanha</th>
+                      <th scope="col" style={estilos.th}>Gasto</th>
+                      <th scope="col" style={estilos.th}>Cliques</th>
+                      <th scope="col" style={estilos.th}>Taxa de clique</th>
+                      <th scope="col" style={estilos.th}>Leads</th>
+                      <th scope="col" style={estilos.th}>Custo por lead</th>
+                      <th scope="col" style={estilos.th}>Vendas</th>
+                      <th scope="col" style={estilos.th}>Receita</th>
+                      <th scope="col" style={estilos.th}>Vendas por R$ 1 gasto</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resumo.anuncios.map((linha) => {
+                      const indicadores = calcularIndicadores({
+                        totais: { ...linha, visitas: 0, conversoes: 0 },
+                        receita: linha.receita,
+                        vendas: linha.vendas,
+                      });
+                      const textoLongo: CSSProperties = {
+                        ...estilos.td,
+                        maxWidth: '220px',
+                        overflow: 'hidden',
+                        textAlign: 'left',
+                        textOverflow: 'ellipsis',
+                      };
+                      const campanha = linha.campanhaId ? resumo.nomeCampanha[linha.campanhaId] : null;
+
+                      return (
+                        <tr key={linha.idAnuncio}>
+                          <td style={textoLongo} title={linha.anuncio ?? linha.idAnuncio}>
+                            {linha.anuncio ?? linha.idAnuncio}
+                          </td>
+                          <td style={textoLongo} title={linha.conjunto ?? ''}>
+                            {linha.conjunto ?? '—'}
+                          </td>
+                          <td style={textoLongo} title={campanha ?? ''}>
+                            {campanha ?? '—'}
+                          </td>
+                          <td style={estilos.td}>{formatarMoedaBrl(linha.gasto)}</td>
+                          <td style={estilos.td}>{formatarNumero(linha.cliques)}</td>
+                          <td style={estilos.td}>{formatarPercentual(indicadores.ctr)}</td>
+                          <td style={estilos.td}>{formatarNumero(linha.leads)}</td>
+                          <td style={estilos.td}>{formatarMoedaBrl(indicadores.cpl)}</td>
+                          <td style={estilos.td}>{formatarNumero(linha.vendas)}</td>
+                          <td style={estilos.td}>{formatarMoedaBrl(linha.receita)}</td>
+                          <td style={{ ...estilos.td, fontWeight: theme.font.weight.semiBold }}>
+                            {formatarRoas(indicadores.roas)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : null}
 
           <section style={estilos.secao} aria-label="Gasto por plataforma">
             <Heading level={2} size="lg">

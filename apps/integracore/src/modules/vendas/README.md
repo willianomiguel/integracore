@@ -45,6 +45,7 @@ Base: `https://<seu-dominio>/s` (local: `http://localhost:3000/s`). Todos aceita
 | Mercado Pago | `/s/vendas/webhook/mercado-pago` | Os dados são buscados na API do MP com `MERCADO_PAGO_ACCESS_TOKEN`; `x-signature` validada se `MERCADO_PAGO_WEBHOOK_SECRET` estiver preenchida |
 | Asaas | `/s/vendas/webhook/asaas` | Cabeçalho `asaas-access-token` = `ASAAS_WEBHOOK_TOKEN` |
 | Pagar.me (API v5) | `/s/vendas/webhook/pagarme?token=<PAGARME_WEBHOOK_TOKEN>` | Token na URL (o IntegraCore não repassa o cabeçalho `Authorization` às rotas) |
+| Hubla (webhooks v2) | `/s/vendas/webhook/hubla` | Cabeçalho `x-hubla-token` = `HUBLA_WEBHOOK_TOKEN` |
 
 Respostas: `200` processado ou ignorado (o motivo vem em `mensagem` e fica no evento), `401` autenticação inválida,
 `503` variável do gateway não configurada (o webhook é recusado — nunca aceito sem verificação), `500` erro ao gravar
@@ -52,11 +53,20 @@ Respostas: `200` processado ou ignorado (o motivo vem em `mensagem` e fica no ev
 
 ### Como configurar cada gateway
 
+**Hubla** — Integrações → Webhooks → novo webhook com a URL `/s/vendas/webhook/hubla`, eventos de **fatura**
+(`invoice.created`, `invoice.payment_succeeded`, `invoice.payment_failed`, `invoice.expired`, `invoice.refunded`,
+`invoice.status_updated`) e `refund_request.accepted`. Copie o *Token de Autenticação* (aba Autenticação) para
+`HUBLA_WEBHOOK_TOKEN`. A venda usa o ID da fatura (`event.invoice.id`). Valor = `amount.totalCents`; líquido = o que vai
+para o recebedor `seller`; taxa = o recebedor `platform` (Hubla). As UTMs e o fbclid vêm de `invoice.paymentSession`
+(a Hubla grava as UTMs do link que abriu o checkout). Status: criada = pendente, paga = aprovada, `payment_failed` =
+recusada, `expired` (pix/boleto vencido) = cancelada, reembolsada ou reembolso aceito = reembolsada, `status_updated`
+com `chargeback` = chargeback. O teste da regra (`x-hubla-sandbox: true`) fica registrado como evento e não vira venda.
+
 **Stripe** — Developers → Webhooks → *Add endpoint* → URL `/s/vendas/webhook/stripe`. Eventos:
 `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.processing`, `payment_intent.canceled`,
 `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`. Copie o *Signing secret* (`whsec_...`) para
 `STRIPE_WEBHOOK_SECRET`. A venda usa o ID do PaymentIntent (`pi_...`); reembolsos e disputas apontam para ele.
-UTMs/cliente podem ir no `metadata` do PaymentIntent (`utm_source`, `utm_medium`, `utm_campaign`, `cliente_nome`, `produto`).
+UTMs/cliente podem ir no `metadata` do PaymentIntent (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, `fbclid`, `cliente_nome`, `produto`).
 Reembolso parcial é registrado como evento ignorado (status mantido). A taxa da Stripe não vem no webhook (fica vazia).
 
 **Mercado Pago** — Suas integrações → aplicação → *Webhooks* → URL `/s/vendas/webhook/mercado-pago`, evento
@@ -104,6 +114,10 @@ curl -X POST "https://<seu-dominio>/s/vendas/webhook/generico" \
     "utmSource": "instagram",
     "utmMedium": "stories",
     "utmCampaign": "black-friday",
+    "utmContent": "video-1__120244",
+    "utmTerm": "publico-quente__120233",
+    "fbclid": "IwAR...",
+    "clienteTelefone": "+5511999999999",
     "tipo": "venda.aprovada"
   }'
 ```
@@ -121,12 +135,13 @@ curl -X POST "https://<seu-dominio>/s/vendas/webhook/generico" \
 | `clienteNome`, `clienteEmail` | não | |
 | `dataEvento` | não | ISO 8601 ou timestamp Unix. Padrão: momento do recebimento. |
 | `motivoRecusa` | não | Motivo de recusa/falha/reembolso/chargeback. |
-| `utmSource`, `utmMedium`, `utmCampaign` | não | Ou `"utm": { "source", "medium", "campaign" }`. |
+| `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `utmTerm` | não | Ou `"utm": { "source", "medium", "campaign", "content", "term" }`. |
+| `fbclid`, `clienteTelefone` | não | Clique do anúncio do Meta e telefone do cliente. |
 | `tipo` | não | Rótulo do evento no log (padrão `venda.<status>`). |
 | `forcarStatus` | não | `true` permite voltar o status (ex.: chargeback revertido). |
 
 **Lote / importação de histórico:** envie um array, `{ "vendas": [...] }` ou `{ "eventos": [...] }` (até 100 por
-requisição). Com `?formato=stripe|asaas|pagarme|mercado_pago` o mesmo endpoint autenticado aceita eventos no formato
+requisição). Com `?formato=stripe|asaas|pagarme|mercado_pago|hubla` o mesmo endpoint autenticado aceita eventos no formato
 do próprio gateway (para `mercado_pago`, o objeto de pagamento da API `v1/payments`), útil para reprocessar eventos
 antigos sem assinatura.
 
@@ -141,6 +156,7 @@ Declaradas em `constants/vendas-application-variables.ts` (o integrador junta em
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Assinatura secreta das notificações (opcional, recomendado). |
 | `ASAAS_WEBHOOK_TOKEN` | Token de autenticação do webhook Asaas. |
 | `PAGARME_WEBHOOK_TOKEN` | Segredo usado em `?token=` na URL do webhook Pagar.me. |
+| `HUBLA_WEBHOOK_TOKEN` | Token de autenticação do webhook na Hubla (cabeçalho `x-hubla-token`). |
 
 Todas são secretas. Sem a variável de um gateway, o endpoint dele responde `503` e não grava nada.
 

@@ -3,4 +3,5 @@ export type FormatoImportacao =
   | 'stripe'
   | 'mercado_pago'
   | 'asaas'
-  | 'pagarme';
+  | 'pagarme'
+  | 'hubla';

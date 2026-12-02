@@ -1,9 +1,15 @@
+import { createHash, timingSafeEqual } from 'crypto';
+
 import { type RequisicaoRota } from 'src/modules/trafego/types/requisicao-rota';
 
-// Fechado por padrão: sem token configurado recusa tudo; com token, exige cabeçalho x-trafego-token ou ?token=.
+const hash = (valor: string) => createHash('sha256').update(valor).digest();
+
+// Fechado por padrão: sem token configurado recusa tudo; com token, exige cabeçalho x-trafego-token
+// (ou ?token=, quando `aceitarQuery`). Compara em tempo constante.
 export const tokenIngestaoValido = (
   requisicao: RequisicaoRota,
   tokenEsperado: string | undefined,
+  { aceitarQuery = true }: { aceitarQuery?: boolean } = {},
 ): boolean => {
   const esperado = (tokenEsperado ?? '').trim();
 
@@ -11,10 +17,11 @@ export const tokenIngestaoValido = (
     return false;
   }
 
-  const recebido =
+  const recebido = (
     requisicao.headers?.['x-trafego-token'] ??
-    requisicao.queryStringParameters?.token ??
-    '';
+    (aceitarQuery ? requisicao.queryStringParameters?.token : undefined) ??
+    ''
+  ).trim();
 
-  return recebido.trim() === esperado;
+  return recebido !== '' && timingSafeEqual(hash(recebido), hash(esperado));
 };

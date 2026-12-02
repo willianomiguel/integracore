@@ -21,6 +21,10 @@ export const VENDAS_IDS = {
     utmSource: 'dc7d033f-885b-449e-a69e-5f421fa2ca69',
     utmMedium: '83d91db1-88a6-4d80-95e7-af34166ab7b5',
     utmCampaign: 'fbe30829-f8bd-4f1f-afd4-ea570601a7fa',
+    utmContent: '6e4073e9-cca1-4a00-a663-3ac9d7574fb4',
+    utmTerm: 'a0b02a7c-3ccc-4450-969f-320b9c0321bf',
+    fbclid: '603ef34a-5542-4720-bf5d-ec368cb4a4a5',
+    clienteTelefone: '4249a47f-69b6-4c8a-9cf1-778b815cfb81',
     eventos: '4754be6c-3ad9-4c00-a447-78f3912cfeab',
   },
   eventoPagamento: {
@@ -39,6 +43,7 @@ export const VENDAS_IDS = {
     webhookMercadoPago: 'af86e1ae-4078-4e0b-9d14-5c134d428804',
     webhookAsaas: '511599a5-2331-422c-98c2-a1acefa3617e',
     webhookPagarme: '67efc6e1-56b1-4a08-baf5-75ad0126e157',
+    webhookHubla: 'd03d64dc-869e-4da3-be41-164a5e904f72',
   },
   painelFrontComponent: 'd1f06943-6921-40fe-ac7d-97045e409e4f',
   painelPageLayout: '1d206ab7-d951-43f9-9587-a229d4c76e42',
