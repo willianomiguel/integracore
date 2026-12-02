@@ -16,7 +16,8 @@ export default defineApplicationRole({
   canBeAssignedToUsers: false,
   canBeAssignedToApiKeys: false,
   // AI: a conversa do quadro (quadro-ia-conversar) roda o agente do app com runAgent.
-  permissionFlagUniversalIdentifiers: [SystemPermissionFlag.AI],
+  // APPLICATIONS: a tela "Configurar tráfego" grava os tokens (Hubla, Meta, leads) nas variáveis do próprio app.
+  permissionFlagUniversalIdentifiers: [SystemPermissionFlag.AI, SystemPermissionFlag.APPLICATIONS],
   // Não negue o objeto cofre aqui: o IntegraCore copia esta função para a "IntegraCore role",
   // que também limita os front components, e a tela do cofre deixaria de abrir para todos.
 });
