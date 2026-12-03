@@ -1,11 +1,13 @@
 import { type ResumoExecutivo } from 'src/modules/trafego/types/resumo-executivo';
 import { type VendaExecutivo } from 'src/modules/trafego/types/venda-executivo';
 import { contarNoPeriodo } from 'src/modules/trafego/utils/contar-no-periodo.util';
-
-const PAGAS = new Set(['APROVADA', 'REEMBOLSADA', 'CHARGEBACK']);
-const DEVOLVIDAS = new Set(['REEMBOLSADA', 'CHARGEBACK']);
-
-const centavos = (reais: number | null | undefined): number => Math.round((reais ?? 0) * 100);
+import {
+  centavos,
+  foiDevolvida,
+  foiPaga,
+  liquidoEmCentavos,
+  vendasNoPeriodo,
+} from 'src/modules/trafego/utils/regras-faturamento.util';
 
 // Números da diretoria no período, de TODAS as vendas (não só das ligadas a campanhas).
 // Soma em centavos inteiros e só converte para reais no fim.
@@ -26,23 +28,14 @@ export const calcularResumoExecutivo = ({
   inicio: string;
   fim: string;
 }): ResumoExecutivo => {
-  const noPeriodo = vendas.filter(
-    (venda) => venda.status !== null && contarNoPeriodo([venda.dataEvento], inicio, fim) === 1,
-  );
-  const pagas = noPeriodo.filter((venda) => PAGAS.has(venda.status as string));
+  const noPeriodo = vendasNoPeriodo(vendas, inicio, fim);
+  const pagas = noPeriodo.filter(foiPaga);
   const aprovadas = noPeriodo.filter((venda) => venda.status === 'APROVADA');
-  const devolvidas = noPeriodo.filter((venda) => DEVOLVIDAS.has(venda.status as string));
+  const devolvidas = noPeriodo.filter(foiDevolvida);
 
   const faturamento = pagas.reduce((soma, venda) => soma + centavos(venda.valor), 0);
   const faturamentoAprovado = aprovadas.reduce((soma, venda) => soma + centavos(venda.valor), 0);
-  const liquido = aprovadas.reduce(
-    (soma, venda) =>
-      soma +
-      (venda.valorLiquido !== null
-        ? centavos(venda.valorLiquido)
-        : centavos(venda.valor) - centavos(venda.taxaGateway)),
-    0,
-  );
+  const liquido = aprovadas.reduce((soma, venda) => soma + liquidoEmCentavos(venda), 0);
   const devolvido = devolvidas.reduce((soma, venda) => soma + centavos(venda.valor), 0);
   const gastoCentavos = centavos(gasto);
   const novosClientes = contarNoPeriodo(datasCliente, inicio, fim);

@@ -24,6 +24,7 @@ import { formatarRoas } from 'src/modules/trafego/utils/formatar-roas.util';
 import { montarLinhasPainel } from 'src/modules/trafego/utils/montar-linhas-painel.util';
 import { somarDias } from 'src/modules/trafego/utils/somar-dias.util';
 import { somarMetricas } from 'src/modules/trafego/utils/somar-metricas.util';
+import { OrigemFaturamento } from 'src/modules/trafego/front-components/components/origem-faturamento';
 import { CabecalhoPainel } from 'src/modules/shared/components/cabecalho-painel';
 import { Titulo } from 'src/modules/shared/components/titulo';
 import { IndicadoresPrincipais } from 'src/modules/shared/components/indicadores-principais';
@@ -337,6 +338,15 @@ const PainelTrafego = () => {
             ]}
           />
         </section>
+      ) : null}
+
+      {resumo && estado.tipo === 'pronto' && !estado.dados.avisoVisaoGeral ? (
+        <OrigemFaturamento
+          vendas={estado.dados.vendasPeriodo}
+          inicio={inicio}
+          fim={hoje}
+          nomeCampanha={resumo.nomeCampanha}
+        />
       ) : null}
 
       {resumo && resumo.linhas.length === 0 ? (

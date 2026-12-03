@@ -18,7 +18,8 @@ const carregarVisaoGeral = async (inicio: string) => {
     listarTodos({
       plural: 'vendas',
       tipoFiltro: 'VendaFilterInput',
-      campos: 'status dataEvento utmContent valor { amountMicros } valorLiquido { amountMicros } taxaGateway { amountMicros }',
+      campos:
+        'id status dataEvento descricao gateway clienteNome clienteEmail { primaryEmail } utmSource utmCampaign utmContent campanhaId valor { amountMicros } valorLiquido { amountMicros } taxaGateway { amountMicros }',
       filtro: { status: { in: STATUS_PAGOS }, dataEvento: { gte: `${inicio}T00:00:00.000-03:00` } },
     }),
     listarTodos({
@@ -36,6 +37,14 @@ const carregarVisaoGeral = async (inicio: string) => {
       valor: microsParaReais(venda.valor?.amountMicros),
       valorLiquido: reaisOuNulo(venda.valorLiquido),
       taxaGateway: reaisOuNulo(venda.taxaGateway),
+      id: venda.id ?? null,
+      descricao: venda.descricao ?? null,
+      gateway: venda.gateway ?? null,
+      clienteNome: venda.clienteNome ?? null,
+      clienteEmail: venda.clienteEmail?.primaryEmail ?? null,
+      utmSource: venda.utmSource ?? null,
+      utmCampaign: venda.utmCampaign ?? null,
+      campanhaId: venda.campanhaId ?? null,
     })),
     datasCliente: pessoas.map((pessoa) => pessoa.dataCliente ?? null),
     vendasPorConteudo: vendas
