@@ -229,15 +229,30 @@ const ConfigurarTrafego = () => {
                 />
               </>,
               <>
-                Em <Destaque>business.facebook.com</Destaque>, abra{' '}
-                <Destaque>Configurações do negócio → Usuários → Usuários do sistema</Destaque>. Crie um usuário do
-                sistema e, em <Destaque>Atribuir ativos</Destaque>, dê acesso à conta de anúncios.
+                Crie um app no Meta (se a empresa já tiver um, pule este item). Entre em{' '}
+                <Destaque>developers.facebook.com</Destaque> com o Facebook que administra a conta de anúncios e clique
+                em <Destaque>Meus apps → Criar app</Destaque>. Dê um nome (ex.: IntegraCore Gestão). No caso de uso,
+                escolha <Destaque>Medir dados de desempenho de anúncios com a API de Marketing</Destaque> (se não
+                aparecer, <Destaque>Criar e gerenciar anúncios com a API de Marketing</Destaque>). No portfólio
+                empresarial, escolha o da empresa. O app pode ficar em modo de desenvolvimento: para ler só a sua
+                própria conta, não precisa de revisão.
               </>,
               <>
-                Nesse usuário, clique em <Destaque>Gerar novo token</Destaque>, escolha o app do negócio, marque a
-                permissão <Destaque>ads_read</Destaque> e gere. Se pedir validade, escolha a que não expira. Se não
-                aparecer nenhum app para escolher, peça a quem administra a conta do Meta para criar um em
-                developers.facebook.com (tipo Empresa). Copie o token e cole aqui:
+                Em <Destaque>business.facebook.com</Destaque>, abra{' '}
+                <Destaque>Configurações do negócio → Usuários → Usuários do sistema</Destaque> e crie um usuário do
+                sistema. Depois, em <Destaque>Contas → Contas de anúncios</Destaque>, abra a conta, clique em{' '}
+                <Destaque>Adicionar pessoas</Destaque> e dê acesso a esse usuário.
+              </>,
+              <>
+                Ainda em Configurações do negócio, abra <Destaque>Contas → Apps</Destaque>, escolha o app, clique em{' '}
+                <Destaque>Atribuir pessoas</Destaque>, selecione o usuário do sistema e marque{' '}
+                <Destaque>Controle total</Destaque>. Sem isso, o app não aparece na hora de gerar o token.
+              </>,
+              <>
+                Em <Destaque>Usuários do sistema</Destaque>, abra o usuário e clique em{' '}
+                <Destaque>Gerar novo token</Destaque>. Escolha o app, deixe a validade como{' '}
+                <Destaque>Nunca</Destaque>, marque a permissão <Destaque>ads_read</Destaque> e gere. Copie o token e
+                cole aqui:
                 <CampoSalvar
                   rotulo="Token de acesso do Meta"
                   segredo
@@ -269,6 +284,11 @@ const ConfigurarTrafego = () => {
                     </Text>
                   ) : null}
                 </div>
+              </>,
+              <>
+                Se o teste der erro com o código <Destaque>#274</Destaque>: no painel do app em
+                developers.facebook.com, abra <Destaque>Configurações do app → Avançado → Contas de anúncios</Destaque>,
+                adicione o número da conta e teste de novo.
               </>,
             ]}
           />
