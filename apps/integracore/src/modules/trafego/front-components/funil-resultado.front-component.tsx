@@ -17,6 +17,7 @@ import {
   type DadosFunil,
   type FunilRegistro,
 } from 'src/modules/trafego/services/carregar-dados-funil.service';
+import { somarEmCentavos } from 'src/modules/trafego/utils/somar-em-centavos.util';
 import { contarNoPeriodo } from 'src/modules/trafego/utils/contar-no-periodo.util';
 import { dataNoFuso } from 'src/modules/trafego/utils/data-no-fuso.util';
 import { formatarMoedaBrl } from 'src/modules/trafego/utils/formatar-moeda-brl.util';
@@ -93,7 +94,8 @@ const FunilResultado = () => {
 
     const { dados, inicio, fim } = estado;
     const vendas = dados.vendasAprovadas;
-    const receita = vendas.reduce((soma, venda) => soma + venda.valor, 0);
+    const receita = somarEmCentavos(vendas.map((venda) => venda.valor));
+    const vendasLidas = dados.avisoVendas === null;
     const etapas = montarEtapasFunil({
       gasto: dados.totais.gasto,
       impressoes: dados.totais.impressoes,
@@ -101,14 +103,16 @@ const FunilResultado = () => {
       visitas: dados.visitas,
       leads: contarNoPeriodo(dados.datasLead, inicio, fim),
       checkouts: contarNoPeriodo(dados.datasCheckout, inicio, fim),
-      vendas: vendas.length,
-    });
+      vendas: vendasLidas ? vendas.length : 0,
+    }).filter((etapa) => vendasLidas || etapa.unidade !== 'venda');
 
     return {
       gasto: dados.totais.gasto,
+      vendasLidas,
+      aviso: dados.avisoVendas,
       receita,
-      roas: dados.totais.gasto > 0 ? receita / dados.totais.gasto : null,
-      cac: vendas.length > 0 && dados.totais.gasto > 0 ? dados.totais.gasto / vendas.length : null,
+      roas: vendasLidas && dados.totais.gasto > 0 ? receita / dados.totais.gasto : null,
+      cac: vendasLidas && vendas.length > 0 && dados.totais.gasto > 0 ? dados.totais.gasto / vendas.length : null,
       leadsPlataforma: dados.totais.leads,
       etapas,
     };
@@ -232,15 +236,19 @@ const FunilResultado = () => {
         />
       ) : null}
 
+      {resumo?.aviso && !semCampanhas ? (
+        <Callout status="warning" title="Vendas indisponíveis" description={resumo.aviso} />
+      ) : null}
+
       {resumo && !semCampanhas ? (
         <>
           <IndicadoresPrincipais
             rotulo="Indicadores do funil"
             itens={[
               { titulo: 'Gasto', valor: formatarMoedaBrl(resumo.gasto) },
-              { titulo: 'Receita', valor: formatarMoedaBrl(resumo.receita), detalhe: 'vendas aprovadas das campanhas' },
-              { titulo: 'Vendas por R$ 1 gasto', valor: formatarRoas(resumo.roas), detalhe: 'vendas das campanhas ÷ gasto' },
-              { titulo: 'Custo por venda', valor: formatarMoedaBrl(resumo.cac), detalhe: 'gasto ÷ vendas aprovadas' },
+              { titulo: 'Receita', valor: resumo.vendasLidas ? formatarMoedaBrl(resumo.receita) : '—', detalhe: 'vendas aprovadas das campanhas' },
+              { titulo: 'Vendas por R$ 1 gasto', valor: resumo.vendasLidas ? formatarRoas(resumo.roas) : '—', detalhe: 'vendas das campanhas ÷ gasto' },
+              { titulo: 'Custo por venda', valor: resumo.vendasLidas ? formatarMoedaBrl(resumo.cac) : '—', detalhe: 'gasto ÷ vendas aprovadas' },
             ]}
           />
 

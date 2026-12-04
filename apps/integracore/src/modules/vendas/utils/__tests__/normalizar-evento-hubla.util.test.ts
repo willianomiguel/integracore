@@ -49,6 +49,11 @@ describe('normalizarEventoHubla', () => {
         valor: 1123.2,
         valorLiquido: 865.42,
         taxaGateway: 257.78,
+        valorRepasses: 0,
+        repasses: [
+          { papel: 'platform', rotulo: 'Hubla (taxa)', nome: 'Hubla Tecnologia LTDA', identificador: null, valorCentavos: 25778 },
+          { papel: 'seller', rotulo: 'Você (produtor)', nome: null, identificador: null, valorCentavos: 86542 },
+        ],
         descricao: 'Plano Pro',
         metodoPagamento: 'CARTAO_CREDITO',
         parcelas: 12,
@@ -63,6 +68,9 @@ describe('normalizarEventoHubla', () => {
         utmContent: 'video-1__456',
         utmTerm: 'publico__789',
         fbclid: 'IwAR123',
+        tipoCobranca: 'NOVA_COMPRA',
+        idAssinatura: null,
+        divisaoResumo: expect.any(String),
       },
     });
   });
@@ -81,6 +89,83 @@ describe('normalizarEventoHubla', () => {
 
     expect(resultado.tipo === 'VENDA' && resultado.venda.valorLiquido).toBeNull();
     expect(resultado.tipo === 'VENDA' && resultado.venda.taxaGateway).toBeNull();
+  });
+
+  it('separa seller, plataforma e demais recebedores e fecha com o total', () => {
+    const resultado = normalizarEventoHubla(
+      corpo(
+        'invoice.payment_succeeded',
+        fatura({
+          receivers: [
+            { id: 'p1', role: 'platform', name: 'Hubla Tecnologia LTDA', totalCents: 25778 },
+            { id: 's1', role: 'seller', totalCents: 50000 },
+            { id: 'c1', role: 'partner', name: 'Co Produtor', email: 'co@exemplo.com', totalCents: 20000 },
+            { role: 'affiliate', email: 'afiliado@exemplo.com', totalCents: 16542 },
+          ],
+        }),
+      ),
+    );
+
+    expect(resultado.tipo).toBe('VENDA');
+
+    if (resultado.tipo !== 'VENDA') return;
+
+    const { venda } = resultado;
+
+    expect(venda.valorLiquido).toBe(500);
+    expect(venda.taxaGateway).toBe(257.78);
+    expect(venda.valorRepasses).toBe(365.42);
+    expect((venda.valorLiquido ?? 0) + (venda.taxaGateway ?? 0) + (venda.valorRepasses ?? 0)).toBeCloseTo(venda.valor ?? 0, 2);
+    expect(venda.repasses).toEqual([
+      { papel: 'platform', rotulo: 'Hubla (taxa)', nome: 'Hubla Tecnologia LTDA', identificador: 'p1', valorCentavos: 25778 },
+      { papel: 'seller', rotulo: 'Você (produtor)', nome: null, identificador: 's1', valorCentavos: 50000 },
+      { papel: 'partner', rotulo: 'Co-produtor', nome: 'Co Produtor', identificador: 'c1', valorCentavos: 20000 },
+      { papel: 'affiliate', rotulo: 'Afiliado', nome: null, identificador: null, valorCentavos: 16542 },
+    ]);
+  });
+
+  it('usa o próprio texto do papel quando ele é desconhecido', () => {
+    const resultado = normalizarEventoHubla(
+      corpo('invoice.payment_succeeded', fatura({ receivers: [{ role: 'novo-papel', totalCents: 100 }] })),
+    );
+
+    expect(resultado.tipo === 'VENDA' && resultado.venda.repasses?.[0]?.rotulo).toBe('novo-papel');
+  });
+
+  it('não herda rótulo do protótipo e descarta valor inválido de recebedor', () => {
+    const resultado = normalizarEventoHubla(
+      corpo(
+        'invoice.payment_succeeded',
+        fatura({
+          receivers: [
+            { role: 'constructor', totalCents: -500 },
+            { role: 'affiliate', totalCents: 1e300 },
+          ],
+        }),
+      ),
+    );
+
+    if (resultado.tipo !== 'VENDA') throw new Error('esperava venda');
+
+    expect(resultado.venda.repasses?.map((repasse) => [repasse.rotulo, repasse.valorCentavos])).toEqual([
+      ['constructor', null],
+      ['Afiliado', null],
+    ]);
+    expect(resultado.venda.valorRepasses).toBeNull();
+  });
+
+  it('com só seller e platform, repasses a terceiros é zero e a lista tem 2', () => {
+    const resultado = normalizarEventoHubla(corpo('invoice.payment_succeeded', fatura()));
+
+    expect(resultado.tipo === 'VENDA' && resultado.venda.valorRepasses).toBe(0);
+    expect(resultado.tipo === 'VENDA' && resultado.venda.repasses).toHaveLength(2);
+  });
+
+  it('sem recebedores, repasses e valorRepasses ficam nulos', () => {
+    const resultado = normalizarEventoHubla(corpo('invoice.payment_succeeded', fatura({ receivers: undefined })));
+
+    expect(resultado.tipo === 'VENDA' && resultado.venda.valorRepasses).toBeNull();
+    expect(resultado.tipo === 'VENDA' && resultado.venda.repasses).toBeNull();
   });
 
   it.each([
@@ -122,5 +207,40 @@ describe('normalizarEventoHubla', () => {
       motivo: 'Evento Hubla "customer.member_removed" sem fatura (event.invoice.id)',
     });
     expect(normalizarEventoHubla(corpo('invoice.unknown')).tipo).toBe('IGNORADO');
+  });
+});
+
+describe('normalizarEventoHubla: recebedor com valor inválido', () => {
+  it('seller negativo não entra no líquido nem nos repasses', () => {
+    const resultado = normalizarEventoHubla(
+      corpo(
+        'invoice.payment_succeeded',
+        fatura({
+          receivers: [
+            { role: 'platform', totalCents: 25778 },
+            { role: 'seller', totalCents: -500 },
+            { role: 'seller', totalCents: 86542 },
+          ],
+        }),
+      ),
+    );
+
+    expect(resultado).toMatchObject({ tipo: 'VENDA', venda: { valorLiquido: 865.42, taxaGateway: 257.78 } });
+  });
+
+  it('valor acima do total da fatura ou fracionado não entra nas somas', () => {
+    const resultado = normalizarEventoHubla(
+      corpo(
+        'invoice.payment_succeeded',
+        fatura({
+          receivers: [
+            { role: 'platform', totalCents: 999999 },
+            { role: 'seller', totalCents: 100.5 },
+          ],
+        }),
+      ),
+    );
+
+    expect(resultado).toMatchObject({ venda: { taxaGateway: 0, valorLiquido: 1.01 } });
   });
 });

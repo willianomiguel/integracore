@@ -25,7 +25,7 @@ campanha **cruzado com as vendas reais** do módulo `vendas`.
 | CPA | gasto ÷ vendas aprovadas da campanha (se não houver vendas ligadas, usa as conversões informadas pela plataforma) |
 | ROAS | receita das vendas **APROVADAS** ligadas à campanha ÷ gasto |
 
-No painel, a receita considera vendas aprovadas criadas dentro do período escolhido.
+No painel, a receita considera as vendas aprovadas com data do pagamento (`dataEvento`) dentro do período escolhido. As linhas por campanha nascem de campanhas + métricas + as vendas do período (não há mais consulta separada por `createdAt`).
 
 ## Endpoints públicos
 
@@ -275,21 +275,117 @@ Iniciou checkout → Vendas aprovadas, com a conversão de uma etapa para a outr
 A sincronização diária agora pede o relatório **por anúncio** (`level=ad`): cada linha de métrica ganha conjunto,
 anúncio e os IDs deles, com chave `meta:<campanha>:<anúncio>:<data>`. As linhas antigas por campanha
 (`meta:<campanha>:<data>`) dos mesmos dias vão para a lixeira na mesma execução, para o gasto não contar duas vezes.
-O painel ganhou a tabela **Por anúncio** (os 20 com mais gasto).
+O painel ganhou a tabela **Por criativo**.
 
 ### Visão geral no Painel de Tráfego
 
-Faixa no topo com **todas** as vendas do período (não só as ligadas a campanhas):
+Faixa no topo com **todas** as vendas do período (não só as ligadas a campanhas). Cada venda é classificada em
+**De anúncio** ou **Orgânica / sem origem** só com o que ela registrou (`utils/classificar-origem-venda.util.ts`):
+
+- ligada a uma campanha: é de anúncio se a plataforma da campanha é Meta Ads, Google Ads ou TikTok Ads; campanha
+  Orgânico, E-mail, Influenciador ou Outro = orgânica;
+- sem campanha ligada: é de anúncio se o `utm_medium` (minúsculo, sem espaço; hífen e ponto viram `_`, então
+  `Paid-Social` = `paid_social`) é `paid_social`, `paidsocial`, `cpc`,
+  `ppc`, `paid`, `cpm` ou `display`;
+- todo o resto, inclusive venda sem UTM (ex.: uma live), é orgânica / sem origem.
 
 | Número | Conta |
 |---|---|
-| Faturamento | soma das vendas pagas (aprovadas e depois reembolsadas ou contestadas) |
-| Receita líquida | só aprovadas, valor líquido (ou valor − taxa) |
-| Vendas por R$ 1 gasto | faturamento das aprovadas ÷ todo o gasto em anúncios (o "MER") |
-| Custo por cliente novo | gasto ÷ pessoas que viraram Cliente no período (o "CAC") |
+| Faturamento | soma das vendas pagas (aprovadas e depois reembolsadas ou contestadas), de qualquer tipo |
+| Receita líquida | só aprovadas: valor líquido do gateway ou valor − taxa − repasses; exclui taxas, repasses e devoluções, e vendas sem líquido informado ficam fora |
+| Compra nova de anúncio / Compra nova orgânica / Renovações e upgrades | o faturamento (pagas) em três partes, com quantidade e receita líquida de cada uma; as três somam o cartão Faturamento |
+| Vendas por R$ 1 gasto | faturamento das aprovadas de **compra nova de anúncio** ÷ todo o gasto em anúncios (o "MER"); renovação e upgrade nunca entram |
+| Custo por cliente novo | gasto ÷ todas as pessoas que viraram Cliente no período (o "CAC"; não separa anúncio de orgânico) |
 | Reembolsos e chargebacks | soma e quantidade no período |
 
+"Compra nova de anúncio" tem duas bases: o cartão soma as vendas **pagas** (e diz "inclui N devolvidas; aprovadas: R$ X"); o retorno (vendas por R$ 1 gasto, tabelas por campanha e criativo) usa só as **aprovadas**. "Clientes novos" (CAC) = pessoas que viraram Cliente no período, limitadas aos compradores distintos de compra nova aprovada: renovação e upgrade nunca criam cliente novo.
+
+O agrupamento **Anúncio / orgânico** de "De onde veio" tem três grupos, iguais aos três cartões: compra nova de anúncio, compra nova orgânica / sem origem e renovações e upgrades.
+
+O bloco **Para onde foi o faturamento aprovado** divide só as aprovadas: receita líquida + taxas do gateway
+(`taxaGateway`) + repasses a terceiros (`valorRepasses`, aberto por recebedor com os itens de `repasses` que não são
+`seller`/`platform`, ex. "Co-produtor · Fulano") + as sem líquido informado + os descontos não detalhados. A lista de
+vendas ganhou a coluna Repasses.
+
+- Recebedores são agrupados por papel + `identificador` (sem ele, papel + nome); o rótulo continua "Co-produtor · Nome".
+  Recebedor sem valor válido aparece como "valor não informado", nunca como R$ 0,00.
+- O campo `repasses` (RAW_JSON) pode vir como texto, nulo ou malformado: `utils/normalizar-repasses.util.ts` descarta
+  itens inválidos (valor só se inteiro ≥ 0), então uma edição manual do JSON não derruba o painel.
+- Venda aprovada com líquido conhecido em que a taxa **ou** o repasse não foi informado (Hubla antiga, Mercado Pago sem
+  `fee_details`, webhook genérico): o restante (valor − líquido − partes conhecidas) vai para **Descontos não detalhados
+  pelo gateway**, não para a diferença.
+- **Diferença sem explicação** só aparece quando todas as partes são conhecidas e não fecham, ou quando as partes passam
+  do valor da venda (aí com sinal). As partes sempre fecham com o faturamento aprovado.
+
+Venda aprovada sem valor líquido **e** sem taxa (ex.: Pagar.me, ou Stripe sem `STRIPE_API_KEY`) **não** vira receita
+líquida igual ao bruto: fica fora da soma do líquido e o bloco mostra o item "Sem líquido informado" (valor e
+quantidade). Com `STRIPE_API_KEY` a Stripe passa a ter líquido e taxa. Com só a taxa, vale valor − taxa − repasses
+(quando conhecidos). O cartão "Orgânico / sem anúncio" reúne live, indicação, e-mail e vendas sem rastreio. "De onde veio o faturamento" ganhou o agrupamento **Anúncio / orgânico** (anúncio x orgânica), e a soma das linhas
+continua batendo com os cartões.
+
 As somas são feitas em centavos inteiros (`utils/calcular-resumo-executivo.util.ts`).
+
+### Compra nova x renovação (assinatura)
+
+A plataforma vende assinatura, então a mesma pessoa paga de novo todo mês. Cada venda traz `tipoCobranca` (módulo vendas):
+`NOVA_COMPRA`, `RENOVACAO`, `UPGRADE` ou vazio (o gateway não informou).
+
+- **Venda de aquisição** = aprovada com `NOVA_COMPRA` **ou vazio**. Vazio conta como compra nova; o painel mostra quantas vieram
+  sem tipo ("Compras sem tipo informado" na visão geral e "(N sem tipo)" nas tabelas).
+- `RENOVACAO` e `UPGRADE` **nunca** entram em ROI, ROAS, MER, custo por venda nem lucro de campanha, criativo ou funil
+  (`utils/classificar-tipo-cobranca.util.ts`). É receita recorrente de cliente que já existia.
+- A visão geral separa o faturamento em **Compra nova de anúncio**, **Compra nova orgânica / sem anúncio** e **Renovações e
+  upgrades** (quantidade, valor e líquido). Em "De onde veio o faturamento" há o agrupamento **Compra nova / renovação**, e a
+  lista de vendas ganhou a coluna Tipo.
+
+### Resultado por campanha e por criativo
+
+As tabelas **Por campanha** e **Por criativo (anúncio)** do Painel de Tráfego respondem "o que dá lucro, o que não dá".
+A venda liga à campanha por `campanhaId` e ao criativo pelo ID no fim do `utm_content`. Só vendas **aprovadas** do período
+(pela data do pagamento) entram.
+
+| Coluna | Conta |
+|---|---|
+| Gasto | soma das métricas do período (em centavos inteiros) |
+| Vendas novas | aprovadas de aquisição (com "(N sem tipo)" quando o gateway não informou o tipo) |
+| Faturamento novo | valor cheio das vendas novas |
+| Receita líquida | líquido das vendas novas (mesma regra de `liquidoEmCentavos`: venda sem líquido informado conta R$ 0,00 e a tabela mostra "(N sem líquido)") |
+| Vendas por R$ 1 gasto (ROAS) | faturamento novo ÷ gasto; "—" sem gasto |
+| Lucro | receita líquida das vendas novas − gasto |
+| Custo por venda (CPA) | gasto ÷ vendas novas; "—" sem venda ou sem gasto |
+| Renovações depois | faturamento (e quantidade) de renovações e upgrades **atribuídos pela assinatura** (ver abaixo). É LTV, mostrado à parte, **fora** do lucro e do ROAS |
+| Situação | **Dando lucro** (lucro > 0), **No prejuízo** (lucro < 0), **Empatou** (lucro = 0), **Sem vendas ainda** (gasto > 0 e 0 vendas novas), **Sem gasto** |
+
+**Atribuição das renovações (`idAssinatura`, módulo vendas).** A compra nova e as renovações da mesma assinatura têm o mesmo
+`idAssinatura`. A renovação/upgrade vai para a campanha e o criativo da **compra nova** da assinatura (carregada sem limite de
+data, só os campos `idAssinatura tipoCobranca dataEvento campanhaId utmContent utmMedium`, em lotes de 100 ids). Sem compra com
+esse `idAssinatura`, vale o `campanhaId`/`utm_content` da própria renovação; sem nenhum dos dois, entra em "renovações sem
+origem identificada" (quantidade e valor aparecem no painel). Compra orgânica gera renovação orgânica. Se a leitura das compras
+falhar, a tela avisa e usa só os dados da própria renovação. Código: `utils/atribuir-renovacoes.util.ts`.
+
+**Critério único de "de anúncio"** (`utils/classificar-origem-venda.util.ts`, o mesmo da visão geral): a tabela por campanha lista
+todas as campanhas com a plataforma; o **Total de anúncio** soma só campanhas Meta/Google/TikTok Ads mais a linha final
+**Anúncio sem campanha identificada** (vendas com `utm_medium` pago sem campanha de plataforma conhecida). Por isso o total de
+anúncio da tabela é igual a "Compra nova de anúncio" aprovada da visão geral, e o retorno (vendas dos anúncios ÷ todo o gasto)
+é igual ao MER. O gasto do cartão, do MER e da tabela é somado em centavos (nunca difere em R$ 0,01). Um segundo total mostra todas as linhas.
+Lógica em `utils/montar-resultado-trafego.util.ts`.
+
+**Criativos.** A tabela mostra 20 linhas e o botão "Ver todos os N criativos". Em "Mais lucro primeiro" o resumo mostra os 10 que
+mais deram lucro **e os 10 que mais perdem** (nunca esconde o prejuízo). Cada campanha com venda sem código de anúncio no
+`utm_content` (ou com código sem métrica) ganha a linha **Sem criativo identificado**, com essas vendas e o gasto que os anúncios não
+explicam, para a soma dos criativos bater com a linha da campanha. Venda com código de anúncio mas sem campanha ligada aparece só
+no criativo (nota abaixo da tabela).
+
+**Telas estreitas.** Tabelas largas deixam o nome (fixo à esquerda), a Situação e o Lucro logo no início e avisam "Role para o
+lado para ver mais colunas". Gráficos diários cabem na largura do widget; com um único dia mostram uma mensagem.
+
+**Deploy sem os campos novos.** Se `tipoCobranca`, `valorRepasses`, `repasses` ou `idAssinatura` ainda não existirem, a visão
+geral mostra o aviso "Visão geral indisponível" e o funil mostra "Vendas indisponíveis" (receita, ROAS e custo por venda em "—"),
+sem quebrar a tela. A receita do funil é somada em centavos.
+
+Dá para ordenar por **mais gasto** ou **mais lucro** primeiro. Tudo está em `utils/calcular-resultado-aquisicao.util.ts` e
+`utils/resultado-por-campanha-e-criativo.util.ts` (funções puras, com testes). Se as vendas não puderem ser lidas, as colunas
+de resultado mostram "—" em vez de zeros.
 
 ### Padrão de UTM
 

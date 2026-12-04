@@ -30,6 +30,10 @@ export default defineView({
     { universalIdentifier: '729a97f1-8b65-45d5-acaf-3280054dc947', fieldMetadataUniversalIdentifier: F.utmSource, position: 13, isVisible: false, size: 130 },
     { universalIdentifier: 'e1bd8d26-6566-4f50-9361-7c8e7d09ae6c', fieldMetadataUniversalIdentifier: F.utmMedium, position: 14, isVisible: false, size: 130 },
     { universalIdentifier: 'd7af2a62-e344-4d2c-9273-53b2d6dcd919', fieldMetadataUniversalIdentifier: F.utmCampaign, position: 15, isVisible: false, size: 150 },
+    { universalIdentifier: 'f3c2a7d4-5b8e-4c19-9a6d-2e7b1d0c8a45', fieldMetadataUniversalIdentifier: F.valorRepasses, position: 16, isVisible: true, size: 130 },
+    { universalIdentifier: 'a321d922-cdbb-4190-859b-1835e142cc40', fieldMetadataUniversalIdentifier: F.tipoCobranca, position: 17, isVisible: true, size: 170 },
+    { universalIdentifier: '0abf1262-9021-4759-9f5a-c0f06f43c80c', fieldMetadataUniversalIdentifier: F.idAssinatura, position: 18, isVisible: false, size: 220 },
+    { universalIdentifier: 'd8ca88ed-8c3c-4a0b-a028-1391531993de', fieldMetadataUniversalIdentifier: F.divisaoResumo, position: 19, isVisible: true, size: 320 },
   ],
   sorts: [
     { universalIdentifier: 'c5220dc4-7907-482d-8456-44c8721b04f5', fieldMetadataUniversalIdentifier: F.dataEvento, direction: ViewSortDirection.DESC },

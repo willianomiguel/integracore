@@ -48,6 +48,12 @@ export const montarResumoVendas = ({
     `- Contra ${formatarPeriodo(intervaloAnterior)} (${formatarBrl(metricasAnteriores.faturamentoBruto)} bruto): faturamento ${formatarVariacao(variacaoFaturamentoBruto)}, quantidade ${formatarVariacao(variacaoQuantidade)}.`,
   ];
 
+  if (metricas.quantidadeSemLiquido > 0) {
+    linhas.push(
+      `- Atenção: ${metricas.quantidadeSemLiquido} venda(s) aprovada(s) (${formatarBrl(metricas.valorSemLiquido)}) sem líquido informado pelo gateway ficaram fora do líquido.`,
+    );
+  }
+
   if (porGateway.length > 0) {
     linhas.push(`- Por gateway: ${porGateway.map((item) => `${item.chave} ${formatarBrl(item.valor)} (${item.quantidade})`).join('; ')}.`);
   }
@@ -57,6 +63,8 @@ export const montarResumoVendas = ({
     fim: intervalo.fim,
     faturamentoBruto: metricas.faturamentoBruto,
     faturamentoLiquido: metricas.faturamentoLiquido,
+    quantidadeSemLiquido: metricas.quantidadeSemLiquido,
+    valorSemLiquido: metricas.valorSemLiquido,
     quantidadeAprovadas,
     quantidadePagas: metricas.quantidadePagas,
     ticketMedio: metricas.ticketMedio,

@@ -7,9 +7,11 @@ export type RegistroVendaApi = {
   status?: string | null;
   gateway?: string | null;
   metodoPagamento?: string | null;
+  tipoCobranca?: string | null;
   valor?: MoedaApi;
   valorLiquido?: MoedaApi;
   taxaGateway?: MoedaApi;
+  valorRepasses?: MoedaApi;
   dataEvento?: string | null;
   clienteNome?: string | null;
   motivoRecusa?: string | null;

@@ -38,4 +38,16 @@ describe('montarDadosVenda', () => {
       valor: { amountMicros: 10_000_000, currencyCode: 'BRL' },
     });
   });
+
+  it('grava repasses e valorRepasses em micros e omite quando ausentes', () => {
+    const repasses = [{ papel: 'partner', rotulo: 'Co-produtor', nome: null, identificador: null, valorCentavos: 1000 }];
+    const base = { gateway: 'HUBLA' as const, idExterno: 'x', status: 'APROVADA' as const };
+
+    expect(montarDadosVenda({ ...base, valorRepasses: 10, repasses })).toMatchObject({
+      valorRepasses: { amountMicros: 10_000_000, currencyCode: 'BRL' },
+      repasses,
+    });
+    expect(montarDadosVenda({ ...base, valorRepasses: null, repasses: null })).not.toHaveProperty('repasses');
+    expect(montarDadosVenda({ ...base, valorRepasses: null, repasses: null })).not.toHaveProperty('valorRepasses');
+  });
 });

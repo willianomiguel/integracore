@@ -1,5 +1,6 @@
 import { type ObjetoJson } from 'src/modules/vendas/types/objeto-json';
 import { type ResultadoNormalizacao } from 'src/modules/vendas/types/resultado-normalizacao';
+import { type TipoCobranca } from 'src/modules/vendas/types/tipo-cobranca';
 import { type VendaNormalizada } from 'src/modules/vendas/types/venda-normalizada';
 import { centavosParaReais } from 'src/modules/vendas/utils/centavos-para-reais.util';
 import { lerDataIso } from 'src/modules/vendas/utils/ler-data-iso.util';
@@ -7,6 +8,25 @@ import { lerNumero } from 'src/modules/vendas/utils/ler-numero.util';
 import { lerObjeto } from 'src/modules/vendas/utils/ler-objeto.util';
 import { lerTexto } from 'src/modules/vendas/utils/ler-texto.util';
 import { normalizarMetodoPagamento } from 'src/modules/vendas/utils/normalizar-metodo-pagamento.util';
+
+// billing_reason só existe na Invoice (no próprio objeto ou na invoice expandida do PaymentIntent). Sem ele: null.
+const tipoCobrancaStripe = (objeto: ObjetoJson): TipoCobranca | null => {
+  const motivo = lerTexto(objeto.billing_reason) ?? lerTexto(lerObjeto(objeto, 'invoice').billing_reason);
+
+  if (motivo === 'subscription_create') return 'NOVA_COMPRA';
+  if (motivo === 'subscription_cycle') return 'RENOVACAO';
+  if (motivo === 'subscription_update') return 'UPGRADE';
+
+  return null;
+};
+
+// A subscription só aparece na invoice expandida do PaymentIntent (id ou objeto); o PaymentIntent comum não a traz.
+const idAssinaturaStripe = (objeto: ObjetoJson): string | null => {
+  const invoice = lerObjeto(objeto, 'invoice');
+  const assinatura = invoice.subscription ?? lerObjeto(invoice, 'parent', 'subscription_details').subscription;
+
+  return lerTexto(assinatura) ?? lerTexto(lerObjeto(assinatura).id);
+};
 
 const dadosComuns = (objeto: ObjetoJson) => {
   const metadata = lerObjeto(objeto, 'metadata');
@@ -39,6 +59,8 @@ const dadosComuns = (objeto: ObjetoJson) => {
     utmContent: lerTexto(metadata.utm_content),
     utmTerm: lerTexto(metadata.utm_term),
     fbclid: lerTexto(metadata.fbclid),
+    tipoCobranca: tipoCobrancaStripe(objeto),
+    idAssinatura: idAssinaturaStripe(objeto),
   };
 };
 

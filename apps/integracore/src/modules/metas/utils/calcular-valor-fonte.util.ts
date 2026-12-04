@@ -15,6 +15,22 @@ const moeda = (valor: unknown): number | null => {
     : microsParaReais(amountMicros);
 };
 
+const centavos = (reais: number | null): number => Math.round((reais ?? 0) * 100);
+
+// Líquido da venda aprovada em centavos: valorLiquido; senão valor − taxa − repasses (quando conhecidos).
+// Sem líquido e sem taxa o líquido é desconhecido (null): o bruto nunca vira líquido.
+const liquidoEmCentavos = (venda: RegistroIntegraCore): number | null => {
+  const liquido = moeda(venda.valorLiquido);
+
+  if (liquido !== null) return centavos(liquido);
+
+  const taxa = moeda(venda.taxaGateway);
+
+  if (taxa === null) return null;
+
+  return centavos(moeda(venda.valor)) - centavos(taxa) - centavos(moeda(venda.valorRepasses));
+};
+
 const somar = (registros: RegistroIntegraCore[], valor: (registro: RegistroIntegraCore) => number) =>
   arredondar(registros.reduce((total, registro) => total + valor(registro), 0));
 
@@ -40,11 +56,13 @@ export const calcularValorFonte = (
 
       if (fonte === 'VENDAS_APROVADAS') return aprovadas.length;
 
-      return somar(aprovadas, (venda) =>
-        fonte === 'FATURAMENTO_LIQUIDO'
-          ? (moeda(venda.valorLiquido) ?? moeda(venda.valor) ?? 0)
-          : (moeda(venda.valor) ?? 0),
-      );
+      if (fonte === 'FATURAMENTO_LIQUIDO') {
+        const totalCentavos = aprovadas.reduce((total, venda) => total + (liquidoEmCentavos(venda) ?? 0), 0);
+
+        return totalCentavos / 100;
+      }
+
+      return somar(aprovadas, (venda) => moeda(venda.valor) ?? 0);
     }
     case 'TAXA_CHARGEBACK': {
       if (dados.vendas === null) return null;

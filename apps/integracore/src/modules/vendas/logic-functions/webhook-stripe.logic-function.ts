@@ -2,9 +2,12 @@ import { defineLogicFunction } from 'integra-sdk/define';
 import { type RoutePayload } from 'integra-sdk/logic-function';
 
 import { VENDAS_IDS } from 'src/modules/vendas/constants/vendas-universal-identifiers';
+import { enriquecerVendaStripeComTaxa } from 'src/modules/vendas/utils/enriquecer-venda-stripe-com-taxa.util';
 import { normalizarEventoStripe } from 'src/modules/vendas/utils/normalizar-evento-stripe.util';
 import { respostaJson } from 'src/modules/vendas/utils/resposta-json.util';
 import { verificarAssinaturaStripe } from 'src/modules/vendas/utils/verificar-assinatura-stripe.util';
+import { buscarInvoiceStripe } from 'src/modules/vendas/vendas-client/buscar-invoice-stripe';
+import { buscarTaxaStripe } from 'src/modules/vendas/vendas-client/buscar-taxa-stripe';
 import { processarEventoPagamento } from 'src/modules/vendas/vendas-client/processar-evento-pagamento';
 
 const handler = async (event: RoutePayload) => {
@@ -32,7 +35,15 @@ const handler = async (event: RoutePayload) => {
   const resultado = await processarEventoPagamento({
     gateway: 'STRIPE',
     payload: event.body,
-    normalizar: () => normalizarEventoStripe(event.body),
+    normalizar: () =>
+      enriquecerVendaStripeComTaxa({
+        evento: event.body,
+        resultado: normalizarEventoStripe(event.body),
+        apiKey: process.env.STRIPE_API_KEY,
+        buscarTaxa: buscarTaxaStripe,
+        buscarInvoice: buscarInvoiceStripe,
+        registrarAviso: (mensagem) => console.warn(`[vendas-stripe] ${mensagem}`),
+      }),
   });
 
   return respostaJson(resultado.ok ? 200 : 500, resultado);

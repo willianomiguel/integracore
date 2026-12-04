@@ -61,4 +61,25 @@ describe('montarResumoVendas', () => {
     expect(resumo.variacaoFaturamentoBruto).toBe(1.25);
     expect(resumo.porGateway[0]).toMatchObject({ chave: 'ASAAS', valor: 300 });
   });
+
+  it('avisa e devolve os números quando há vendas aprovadas sem líquido informado', () => {
+    const resumo = montarResumoVendas({
+      vendas: [venda({}), venda({ valor: 250, valorLiquido: null, taxaGateway: null })],
+      intervalo,
+    });
+
+    expect(resumo.quantidadeSemLiquido).toBe(1);
+    expect(resumo.valorSemLiquido).toBe(250);
+    expect(resumo.faturamentoLiquido).toBe(95);
+    expect(resumo.mensagem).toContain('1 venda(s) aprovada(s) (R$');
+    expect(resumo.mensagem).toContain('sem líquido informado pelo gateway ficaram fora do líquido');
+  });
+
+  it('sem vendas sem líquido não há aviso', () => {
+    const resumo = montarResumoVendas({ vendas: [venda({})], intervalo });
+
+    expect(resumo.quantidadeSemLiquido).toBe(0);
+    expect(resumo.valorSemLiquido).toBe(0);
+    expect(resumo.mensagem).not.toContain('sem líquido informado');
+  });
 });

@@ -31,8 +31,21 @@ const calcular = (fonte: Parameters<typeof calcularValorFonte>[0]) =>
 describe('calcularValorFonte', () => {
   it('faturamento bruto, líquido e vendas aprovadas no período', () => {
     expect(calcular('FATURAMENTO_BRUTO')).toBe(300);
-    expect(calcular('FATURAMENTO_LIQUIDO')).toBe(290);
+    expect(calcular('FATURAMENTO_LIQUIDO')).toBe(90); // venda 2 sem líquido nem taxa fica de fora
     expect(calcular('VENDAS_APROVADAS')).toBe(2);
+  });
+
+  it('líquido: valorLiquido, senão valor − taxa − repasses; sem nenhum dos dois não conta', () => {
+    const vendas: DadosFontes['vendas'] = [
+      { id: '1', status: 'APROVADA', valor: brl(100), valorLiquido: brl(80), dataEvento: '2026-11-01' },
+      { id: '2', status: 'APROVADA', valor: brl(100), taxaGateway: brl(10.1), dataEvento: '2026-11-01' },
+      { id: '3', status: 'APROVADA', valor: brl(100), taxaGateway: brl(10), valorRepasses: brl(30.2), dataEvento: '2026-11-01' },
+      { id: '4', status: 'APROVADA', valor: brl(500), dataEvento: '2026-11-01' },
+      { id: '5', status: 'REEMBOLSADA', valor: brl(500), valorLiquido: brl(400), dataEvento: '2026-11-01' },
+    ];
+
+    expect(calcularValorFonte('FATURAMENTO_LIQUIDO', { ...dados, vendas }, '2026-11-01', '2026-11-30')).toBe(80 + 89.9 + 59.8);
+    expect(calcularValorFonte('FATURAMENTO_BRUTO', { ...dados, vendas }, '2026-11-01', '2026-11-30')).toBe(800);
   });
 
   it('taxa de chargeback sobre vendas concluídas', () => {

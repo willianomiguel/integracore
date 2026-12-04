@@ -5,6 +5,7 @@ import { lerObjeto } from 'src/modules/vendas/utils/ler-objeto.util';
 import { lerTexto } from 'src/modules/vendas/utils/ler-texto.util';
 import { normalizarGateway } from 'src/modules/vendas/utils/normalizar-gateway.util';
 import { normalizarMetodoPagamento } from 'src/modules/vendas/utils/normalizar-metodo-pagamento.util';
+import { normalizarTipoCobranca } from 'src/modules/vendas/utils/normalizar-tipo-cobranca.util';
 import { normalizarStatusGenerico } from 'src/modules/vendas/utils/normalizar-status-generico.util';
 
 // Generic JSON format documented in the module README (amounts in reais).
@@ -59,6 +60,8 @@ export const normalizarWebhookGenerico = (
       utmTerm: lerTexto(dados.utmTerm) ?? lerTexto(utm.term),
       fbclid: lerTexto(dados.fbclid),
       clienteTelefone: lerTexto(dados.clienteTelefone),
+      tipoCobranca: normalizarTipoCobranca(lerTexto(dados.tipoCobranca)),
+      idAssinatura: lerTexto(dados.idAssinatura),
     },
   };
 };

@@ -6,6 +6,12 @@ const VENDAS_APPLICATION_VARIABLES = {
     description: 'Signing secret do endpoint de webhook na Stripe (whsec_...). Sem ele o webhook da Stripe é recusado.',
     isSecret: true,
   },
+  STRIPE_API_KEY: {
+    universalIdentifier: '7c1f3b2e-5a94-4d6e-8b0a-9e2d41c7a835',
+    label: 'Stripe — chave de API (opcional)',
+    description: 'Chave restrita SOMENTE LEITURA (rk_live_...) com permissão de leitura em Charges/PaymentIntents e Balance transactions. Usada para buscar a taxa e o valor líquido de cada venda aprovada. Sem ela, líquido e taxa da Stripe ficam vazios.',
+    isSecret: true,
+  },
   MERCADO_PAGO_ACCESS_TOKEN: {
     universalIdentifier: '430118d3-41e2-4710-8186-734eaeda635d',
     label: 'Mercado Pago — access token',

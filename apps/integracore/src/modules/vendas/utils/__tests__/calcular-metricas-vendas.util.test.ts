@@ -54,10 +54,46 @@ describe('calcularMetricasVendas', () => {
     expect(metricas.percentualReembolso).toBe(0.25);
   });
 
+  it('does not count gross as net when the gateway reports neither net nor fee', () => {
+    const metricas = calcularMetricasVendas([
+      venda({ valor: 200, valorLiquido: 190, taxaGateway: 10 }),
+      venda({ valor: 97.1 }),
+      venda({ valor: 0.1 }),
+    ]);
+
+    expect(metricas.faturamentoBruto).toBe(297.2);
+    expect(metricas.faturamentoLiquido).toBe(190);
+    expect(metricas.quantidadeSemLiquido).toBe(2);
+    expect(metricas.valorSemLiquido).toBe(97.2);
+  });
+
   it('skips records without status', () => {
     const metricas = calcularMetricasVendas([venda({ status: null })]);
 
     expect(metricas.totalRegistros).toBe(1);
     expect(metricas.quantidadePagas).toBe(0);
+  });
+});
+
+describe('calcularMetricasVendas: repasses sem líquido', () => {
+  it('desconta repasses a terceiros no fallback valor − taxa', () => {
+    const metricas = calcularMetricasVendas([venda({ valor: 100, taxaGateway: 10, valorRepasses: 30 })]);
+
+    expect(metricas.faturamentoLiquido).toBe(60);
+  });
+
+  it('repasses desconhecidos (null/ausente) mantêm valor − taxa', () => {
+    const metricas = calcularMetricasVendas([
+      venda({ valor: 100, taxaGateway: 10, valorRepasses: null }),
+      venda({ valor: 100, taxaGateway: 10 }),
+    ]);
+
+    expect(metricas.faturamentoLiquido).toBe(180);
+  });
+
+  it('com valorLiquido informado ignora repasses', () => {
+    const metricas = calcularMetricasVendas([venda({ valor: 100, valorLiquido: 70, valorRepasses: 30 })]);
+
+    expect(metricas.faturamentoLiquido).toBe(70);
   });
 });

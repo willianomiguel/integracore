@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { defineFrontComponent } from 'integra-sdk/define';
 import { Callout } from 'integra-ui/components/feedback';
 import { IconRefresh } from 'integra-ui/icon';
-import { Tag } from 'integra-ui/primitives/data-display';
 import { Button } from 'integra-ui/primitives/input';
 import { Heading, Text } from 'integra-ui/primitives/typography';
 import { useTheme } from 'integra-ui/theme';
@@ -11,9 +10,10 @@ import { ROTULO_PLATAFORMA } from 'src/modules/trafego/constants/trafego-constan
 import { PAINEL_TRAFEGO_FRONT_COMPONENT_ID } from 'src/modules/trafego/constants/trafego-universal-identifiers';
 import { carregarDadosPainel } from 'src/modules/trafego/services/carregar-dados-painel.service';
 import { type DadosPainel } from 'src/modules/trafego/types/dados-painel';
-import { agregarPorAnuncio } from 'src/modules/trafego/utils/agregar-por-anuncio.util';
 import { agregarPorDia } from 'src/modules/trafego/utils/agregar-por-dia.util';
 import { agregarPorPlataforma } from 'src/modules/trafego/utils/agregar-por-plataforma.util';
+import { agruparRecebedores } from 'src/modules/trafego/utils/agrupar-recebedores.util';
+import { origemPorAssinatura } from 'src/modules/trafego/utils/atribuir-renovacoes.util';
 import { calcularIndicadores } from 'src/modules/trafego/utils/calcular-indicadores.util';
 import { calcularResumoExecutivo } from 'src/modules/trafego/utils/calcular-resumo-executivo.util';
 import { dataNoFuso } from 'src/modules/trafego/utils/data-no-fuso.util';
@@ -21,41 +21,44 @@ import { formatarMoedaBrl } from 'src/modules/trafego/utils/formatar-moeda-brl.u
 import { formatarNumero } from 'src/modules/trafego/utils/formatar-numero.util';
 import { formatarPercentual } from 'src/modules/trafego/utils/formatar-percentual.util';
 import { formatarRoas } from 'src/modules/trafego/utils/formatar-roas.util';
-import { montarLinhasPainel } from 'src/modules/trafego/utils/montar-linhas-painel.util';
+import { montarResultadoTrafego } from 'src/modules/trafego/utils/montar-resultado-trafego.util';
+import { type CriterioOrdem } from 'src/modules/trafego/utils/resultado-por-campanha-e-criativo.util';
+import { vendasNoPeriodo } from 'src/modules/trafego/utils/regras-faturamento.util';
 import { somarDias } from 'src/modules/trafego/utils/somar-dias.util';
 import { somarMetricas } from 'src/modules/trafego/utils/somar-metricas.util';
 import { OrigemFaturamento } from 'src/modules/trafego/front-components/components/origem-faturamento';
+import {
+  TabelaResultadoCampanhas,
+  TabelaResultadoCriativos,
+} from 'src/modules/trafego/front-components/components/resultado-aquisicao';
 import { CabecalhoPainel } from 'src/modules/shared/components/cabecalho-painel';
 import { Titulo } from 'src/modules/shared/components/titulo';
 import { IndicadoresPrincipais } from 'src/modules/shared/components/indicadores-principais';
 import { IndicadoresSecundarios } from 'src/modules/shared/components/indicadores-secundarios';
 
 const PERIODOS = [7, 14, 30, 90] as const;
-
-const COR_PLATAFORMA: Record<string, string> = {
-  META_ADS: 'blue',
-  GOOGLE_ADS: 'red',
-  TIKTOK_ADS: 'purple',
-  ORGANICO: 'green',
-  EMAIL: 'sky',
-  INFLUENCIADOR: 'pink',
-  SITE: 'green',
-  MANUAL: 'gray',
-  OUTRO: 'gray',
-};
+const LIMITE_CRIATIVOS = 20;
 
 type Estado =
   | { tipo: 'carregando' }
   | { tipo: 'erro'; mensagem: string }
   | { tipo: 'pronto'; dados: DadosPainel };
 
+const parteDe = (valor: number, total: number): string =>
+  total > 0 ? formatarPercentual((valor / total) * 100) : '—';
+
+const textoVendas = (quantidade: number): string =>
+  `${formatarNumero(quantidade)} ${quantidade === 1 ? 'venda' : 'vendas'}`;
+
 const PainelTrafego = () => {
   const theme = useTheme();
   const [dias, setDias] = useState<number>(30);
   const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' });
   const [versao, setVersao] = useState(0);
+  const [ordem, setOrdem] = useState<CriterioOrdem>('gasto');
 
   const hoje = dataNoFuso(new Date());
+  const vendasDisponiveis = estado.tipo === 'pronto' && estado.dados.avisoVisaoGeral === null;
   const inicio = somarDias(hoje, -(dias - 1));
 
   const recarregar = useCallback(() => setVersao((valor) => valor + 1), []);
@@ -85,16 +88,8 @@ const PainelTrafego = () => {
   const resumo = useMemo(() => {
     if (estado.tipo !== 'pronto') return null;
 
-    const { campanhas, metricas, vendas } = estado.dados;
+    const { campanhas, metricas } = estado.dados;
     const totais = somarMetricas(metricas);
-    const linhas = montarLinhasPainel({ campanhas, metricas, vendas });
-    const receita = linhas.reduce((soma, linha) => soma + linha.receita, 0);
-    const quantidadeVendas = linhas.reduce((soma, linha) => soma + linha.vendas, 0);
-    // Mesmo critério do CPA por campanha: vendas aprovadas, ou conversões quando a campanha não tem vendas.
-    const aquisicoes = linhas.reduce(
-      (soma, linha) => soma + (linha.vendas > 0 ? linha.vendas : linha.totais.conversoes),
-      0,
-    );
     const plataformaPorCampanha = Object.fromEntries(
       campanhas.map((campanha) => [campanha.id, campanha.plataforma]),
     );
@@ -102,31 +97,51 @@ const PainelTrafego = () => {
       .map(([plataforma, valores]) => ({ plataforma, valores }))
       .sort((a, b) => b.valores.gasto - a.valores.gasto);
 
+    // Só vendas aprovadas do período; renovação e upgrade ficam fora do ROI e aparecem em "Renovações depois",
+    // atribuídas à campanha e ao criativo da compra nova da mesma assinatura.
+    const vendasAprovadas = vendasNoPeriodo(estado.dados.vendasPeriodo, inicio, hoje).filter(
+      (venda) => venda.status === 'APROVADA',
+    );
+    const resultado = montarResultadoTrafego({
+      campanhas,
+      metricas,
+      anuncios: estado.dados.anuncios,
+      vendasAprovadas,
+      origens: origemPorAssinatura(estado.dados.comprasAssinaturas),
+      ordenarPor: ordem,
+    });
+    // Gasto somado em centavos (o mesmo do total da tabela) para o cartão, o MER e a tabela nunca diferirem em R$ 0,01.
+    const gastoTotal = resultado.totalGeral.gasto;
     const executivo = calcularResumoExecutivo({
       vendas: estado.dados.vendasPeriodo,
-      gasto: totais.gasto,
+      gasto: gastoTotal,
       datasCliente: estado.dados.datasCliente,
       inicio,
       fim: hoje,
+      plataformaPorCampanha,
     });
-    const anuncios = agregarPorAnuncio(estado.dados.anuncios, estado.dados.vendasPorConteudo).slice(0, 20);
+    const resultadoTotal = resultado.retornoAnuncio;
     const nomeCampanha: Record<string, string | null> = Object.fromEntries(
       campanhas.map((campanha) => [campanha.id, campanha.nome]),
     );
 
     return {
       executivo,
-      anuncios,
+      plataformaPorCampanha,
+      resultado,
       nomeCampanha,
-      totais,
-      receita,
-      quantidadeVendas,
-      indicadores: calcularIndicadores({ totais, receita, vendas: quantidadeVendas, aquisicoes }),
-      linhas,
+      totais: { ...totais, gasto: gastoTotal },
+      resultadoTotal,
+      indicadores: calcularIndicadores({
+        totais: { ...totais, gasto: gastoTotal },
+        receita: resultadoTotal.faturamentoNovo,
+        vendas: resultadoTotal.vendasNovas,
+      }),
+      linhas: resultado.linhas,
       porDia: agregarPorDia(metricas),
       porPlataforma,
     };
-  }, [estado, inicio, hoje]);
+  }, [estado, inicio, hoje, ordem]);
 
   const estilos = {
     pagina: {
@@ -146,7 +161,7 @@ const PainelTrafego = () => {
     duasColunas: {
       display: 'grid',
       gap: theme.spacing[6],
-      gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
     },
     tabelaWrapper: {
       border: `1px solid ${theme.border.color.light}`,
@@ -174,14 +189,17 @@ const PainelTrafego = () => {
       alignItems: 'flex-end',
       borderBottom: `1px solid ${theme.border.color.medium}`,
       display: 'flex',
-      gap: '2px',
+      gap: '1px',
       height: '160px',
+      overflow: 'hidden',
       paddingTop: theme.spacing[2],
     },
     eixo: {
       color: theme.font.color.tertiary,
       display: 'flex',
       fontSize: theme.font.size.xs,
+      flexWrap: 'wrap',
+      gap: theme.spacing[1],
       justifyContent: 'space-between',
     },
   } satisfies Record<string, CSSProperties>;
@@ -208,6 +226,10 @@ const PainelTrafego = () => {
           <Text size="sm" color="tertiary">
             Sem dados no período.
           </Text>
+        ) : valores.length === 1 ? (
+          <Text size="sm" color="tertiary">
+            Poucos dias para gráfico: só {valores[0].data.split('-').reverse().join('/')} tem dados ({formatar(valores[0].valor)}).
+          </Text>
         ) : (
           <>
             <div style={estilos.grafico} role="img" aria-label={`${titulo} por dia`}>
@@ -220,7 +242,7 @@ const PainelTrafego = () => {
                     borderRadius: '3px 3px 0 0',
                     flex: '1 1 0',
                     height: maximo > 0 ? `${Math.max(2, (item.valor / maximo) * 100)}%` : '2px',
-                    minWidth: '4px',
+                    minWidth: 0,
                     opacity: 0.85,
                   }}
                 />
@@ -289,8 +311,8 @@ const PainelTrafego = () => {
         </Text>
       ) : null}
 
-      {estado.tipo === 'pronto' && estado.dados.avisoVendas ? (
-        <Callout status="warning" title="Vendas indisponíveis" description={estado.dados.avisoVendas} />
+      {estado.tipo === 'pronto' && estado.dados.avisoAssinaturas ? (
+        <Callout status="warning" title="Renovações sem a compra original" description={estado.dados.avisoAssinaturas} />
       ) : null}
 
       {resumo && estado.tipo === 'pronto' && estado.dados.avisoVisaoGeral ? (
@@ -302,7 +324,7 @@ const PainelTrafego = () => {
           <Titulo
             nivel="secao"
             titulo="Visão geral"
-            descricao="Todas as vendas do período, de qualquer origem, contra todo o gasto em anúncios"
+            descricao="Todas as vendas do período. Compra nova (de anúncio ou orgânica) e renovação da assinatura aparecem separadas."
           />
           <IndicadoresPrincipais
             rotulo="Visão geral do período"
@@ -315,14 +337,108 @@ const PainelTrafego = () => {
               {
                 titulo: 'Receita líquida',
                 valor: formatarMoedaBrl(resumo.executivo.receitaLiquida),
-                detalhe: 'o que ficou, sem taxas e sem devoluções',
+                detalhe: 'exclui taxas, repasses e devoluções; vendas sem líquido informado ficam fora',
               },
               {
                 titulo: 'Vendas por R$ 1 gasto',
                 valor: formatarRoas(resumo.executivo.mer),
-                detalhe: 'todas as vendas aprovadas ÷ gasto em anúncios',
+                detalhe: 'só compras novas de anúncio aprovadas ÷ gasto em anúncios; renovação não entra',
               },
-              { titulo: 'Custo por cliente novo', valor: formatarMoedaBrl(resumo.executivo.cac), detalhe: 'gasto ÷ clientes novos' },
+              {
+                titulo: 'Custo por cliente novo',
+                valor: formatarMoedaBrl(resumo.executivo.cac),
+                detalhe: 'gasto ÷ clientes novos (anúncio e orgânico): pessoas que viraram Cliente no período, só por compra nova aprovada; renovação e upgrade não criam cliente novo',
+              },
+            ]}
+          />
+          <IndicadoresSecundarios
+            rotulo="Compra nova e renovação"
+            itens={[
+              {
+                titulo: 'Compra nova de anúncio',
+                valor: formatarMoedaBrl(resumo.executivo.compraNovaAnuncio.faturamento),
+                detalhe: `${textoVendas(resumo.executivo.compraNovaAnuncio.quantidade)}${resumo.executivo.compraNovaAnuncioDevolvidas > 0 ? ` (inclui ${formatarNumero(resumo.executivo.compraNovaAnuncioDevolvidas)} ${resumo.executivo.compraNovaAnuncioDevolvidas === 1 ? 'devolvida' : 'devolvidas'}; aprovadas: ${formatarMoedaBrl(resumo.executivo.compraNovaAnuncioAprovada.faturamento)}, ${textoVendas(resumo.executivo.compraNovaAnuncioAprovada.quantidade)})` : ''} · ${parteDe(resumo.executivo.compraNovaAnuncio.faturamento, resumo.executivo.faturamento)} do faturamento · líquido ${formatarMoedaBrl(resumo.executivo.compraNovaAnuncio.receitaLiquida)}`,
+              },
+              {
+                titulo: 'Compra nova orgânica / sem anúncio',
+                valor: formatarMoedaBrl(resumo.executivo.compraNovaOrganica.faturamento),
+                detalhe: `${textoVendas(resumo.executivo.compraNovaOrganica.quantidade)} · ${parteDe(resumo.executivo.compraNovaOrganica.faturamento, resumo.executivo.faturamento)} do faturamento (live, indicação, e-mail, sem rastreio) · líquido ${formatarMoedaBrl(resumo.executivo.compraNovaOrganica.receitaLiquida)}`,
+              },
+              {
+                titulo: 'Renovações e upgrades',
+                valor: formatarMoedaBrl(resumo.executivo.renovacoes.faturamento),
+                detalhe: `${textoVendas(resumo.executivo.renovacoes.quantidade)} · ${parteDe(resumo.executivo.renovacoes.faturamento, resumo.executivo.faturamento)} do faturamento · líquido ${formatarMoedaBrl(resumo.executivo.renovacoes.receitaLiquida)} · cliente que já existia: fora do retorno do anúncio`,
+              },
+              ...(resumo.executivo.semTipoQuantidade > 0
+                ? [
+                    {
+                      titulo: 'Compras sem tipo informado',
+                      valor: formatarNumero(resumo.executivo.semTipoQuantidade),
+                      detalhe: 'o gateway não disse se é compra nova ou renovação; contadas como compra nova',
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          <Titulo
+            nivel="secao"
+            titulo="Para onde foi o faturamento aprovado"
+            descricao={`Faturamento aprovado ${formatarMoedaBrl(resumo.executivo.faturamentoAprovado)} = ficou com você + taxas + repasses + descontos não detalhados`}
+          />
+          <IndicadoresSecundarios
+            rotulo="Para onde foi o faturamento aprovado"
+            itens={[
+              {
+                titulo: 'Ficou com você',
+                valor: formatarMoedaBrl(resumo.executivo.receitaLiquida),
+                detalhe: `${parteDe(resumo.executivo.receitaLiquida, resumo.executivo.faturamentoAprovado)} · receita líquida`,
+              },
+              {
+                titulo: 'Taxas da plataforma de pagamento',
+                valor: formatarMoedaBrl(resumo.executivo.taxas),
+                detalhe: parteDe(resumo.executivo.taxas, resumo.executivo.faturamentoAprovado),
+              },
+              {
+                titulo: 'Repasses a co-produtores e afiliados',
+                valor: formatarMoedaBrl(resumo.executivo.repassesTerceiros),
+                detalhe: parteDe(resumo.executivo.repassesTerceiros, resumo.executivo.faturamentoAprovado),
+              },
+              ...agruparRecebedores(resumo.executivo.repassesPorRecebedor).map((item) => ({
+                titulo: item.rotulo,
+                valor: item.valor === null ? 'valor não informado' : formatarMoedaBrl(item.valor),
+                detalhe:
+                  item.semValor && item.valor !== null
+                    ? `repasse · soma parcial: ${formatarNumero(item.semValor)} sem valor informado`
+                    : 'repasse',
+              })),
+              ...(resumo.executivo.semLiquidoValor > 0
+                ? [
+                    {
+                      titulo: 'Sem líquido informado',
+                      valor: formatarMoedaBrl(resumo.executivo.semLiquidoValor),
+                      detalhe: `${formatarNumero(resumo.executivo.semLiquidoQuantidade)} ${resumo.executivo.semLiquidoQuantidade === 1 ? 'venda' : 'vendas'} · a plataforma de pagamento não informou quanto ficou; por isso a receita líquida está menor que a real`,
+                    },
+                  ]
+                : []),
+              ...(resumo.executivo.descontosNaoDetalhados > 0
+                ? [
+                    {
+                      titulo: 'Descontos não detalhados pelo gateway',
+                      valor: formatarMoedaBrl(resumo.executivo.descontosNaoDetalhados),
+                      detalhe: `${formatarNumero(resumo.executivo.descontosNaoDetalhadosQuantidade)} ${resumo.executivo.descontosNaoDetalhadosQuantidade === 1 ? 'venda' : 'vendas'} · taxa ou repasse que a plataforma não detalhou nesta venda`,
+                    },
+                  ]
+                : []),
+              ...(resumo.executivo.diferencaNaoExplicada !== 0
+                ? [
+                    {
+                      titulo: 'Diferença sem explicação',
+                      valor: `${resumo.executivo.diferencaNaoExplicada > 0 ? '+' : '−'}${formatarMoedaBrl(Math.abs(resumo.executivo.diferencaNaoExplicada))}`,
+                      detalhe: 'valor aprovado que não aparece em líquido, taxas nem repasses; vale conferir',
+                      tom: 'negativo' as const,
+                    },
+                  ]
+                : []),
             ]}
           />
           <IndicadoresSecundarios
@@ -346,6 +462,7 @@ const PainelTrafego = () => {
           inicio={inicio}
           fim={hoje}
           nomeCampanha={resumo.nomeCampanha}
+          plataformaPorCampanha={resumo.plataformaPorCampanha}
         />
       ) : null}
 
@@ -361,16 +478,29 @@ const PainelTrafego = () => {
         <>
           <Titulo
             nivel="secao"
-            titulo="Campanhas"
-            descricao="Só as vendas ligadas às campanhas pela UTM"
+            titulo="Campanhas e criativos"
+            descricao="Só compras novas de anúncio aprovadas entram no retorno (mesma base do 'Compra nova de anúncio' aprovado e das 'Vendas por R$ 1 gasto' da visão geral). Renovações ficam à parte, em 'Renovações depois', ligadas à campanha e ao criativo da compra original da assinatura."
           />
           <IndicadoresPrincipais
             rotulo="Indicadores principais de tráfego"
             itens={[
-              { titulo: 'Gasto', valor: formatarMoedaBrl(resumo.totais.gasto) },
-              { titulo: 'Receita', valor: formatarMoedaBrl(resumo.receita), detalhe: 'vendas aprovadas das campanhas' },
-              { titulo: 'Vendas por R$ 1 gasto', valor: formatarRoas(resumo.indicadores.roas), detalhe: 'só vendas das campanhas ÷ gasto' },
-              { titulo: 'Custo por venda', valor: formatarMoedaBrl(resumo.indicadores.cpa), detalhe: 'gasto ÷ vendas (ou conversões)' },
+              { titulo: 'Gasto', valor: formatarMoedaBrl(resumo.totais.gasto), detalhe: 'todas as linhas, somadas em centavos' },
+              {
+                titulo: 'Faturamento de compra nova',
+                valor: vendasDisponiveis ? formatarMoedaBrl(resumo.resultadoTotal.faturamentoNovo) : '—',
+                detalhe: 'vendas novas aprovadas das campanhas; sem renovações',
+              },
+              {
+                titulo: 'Vendas por R$ 1 gasto',
+                valor: vendasDisponiveis ? formatarRoas(resumo.resultadoTotal.roas) : '—',
+                detalhe: 'faturamento de compra nova ÷ gasto (ROAS)',
+              },
+              {
+                titulo: 'Lucro das campanhas',
+                valor: vendasDisponiveis ? formatarMoedaBrl(resumo.resultadoTotal.lucro) : '—',
+                detalhe: 'receita líquida das vendas novas − gasto',
+                tom: !vendasDisponiveis ? 'neutro' : resumo.resultadoTotal.lucro > 0 ? 'positivo' : resumo.resultadoTotal.lucro < 0 ? 'negativo' : 'neutro',
+              },
             ]}
           />
 
@@ -378,9 +508,14 @@ const PainelTrafego = () => {
             rotulo="Outros indicadores de tráfego"
             itens={[
               {
-                titulo: 'Vendas aprovadas',
-                valor: formatarNumero(resumo.quantidadeVendas),
-                detalhe: `${formatarNumero(resumo.totais.conversoes)} conversões nas plataformas`,
+                titulo: 'Vendas novas',
+                valor: vendasDisponiveis ? formatarNumero(resumo.resultadoTotal.vendasNovas) : '—',
+                detalhe: `${formatarNumero(resumo.totais.conversoes)} conversões nas plataformas · custo por venda ${formatarMoedaBrl(resumo.resultadoTotal.cpa)}`,
+              },
+              {
+                titulo: 'Renovações depois',
+                valor: vendasDisponiveis ? formatarMoedaBrl(resumo.resultadoTotal.renovacoesFaturamento) : '—',
+                detalhe: `${textoVendas(resumo.resultadoTotal.renovacoesQuantidade)} de assinaturas que começaram nas campanhas · fora do retorno${resumo.resultado.renovacoesSemOrigem.quantidade > 0 ? ` · ${textoVendas(resumo.resultado.renovacoesSemOrigem.quantidade)} (${formatarMoedaBrl(resumo.resultado.renovacoesSemOrigem.valor)}) sem origem identificada` : ''}`,
               },
               {
                 titulo: 'Leads',
@@ -421,139 +556,26 @@ const PainelTrafego = () => {
             />
           </div>
 
-          <section style={estilos.secao} aria-label="Resultado por campanha">
-            <Heading level={2} size="lg">
-              Por campanha
-            </Heading>
-            <div style={estilos.tabelaWrapper}>
-              <table style={estilos.tabela}>
-                <thead>
-                  <tr>
-                    <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Campanha</th>
-                    <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Plataforma</th>
-                    <th scope="col" style={estilos.th}>Gasto</th>
-                    <th scope="col" style={estilos.th}>Cliques</th>
-                    <th scope="col" style={estilos.th}>Taxa de clique</th>
-                    <th scope="col" style={estilos.th}>Leads</th>
-                    <th scope="col" style={estilos.th}>Custo por lead</th>
-                    <th scope="col" style={estilos.th}>Vendas</th>
-                    <th scope="col" style={estilos.th}>Receita</th>
-                    <th scope="col" style={estilos.th}>Custo por venda</th>
-                    <th scope="col" style={estilos.th}>Vendas por R$ 1 gasto</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resumo.linhas.map((linha) => (
-                    <tr key={linha.campanhaId ?? 'sem-campanha'}>
-                      <td
-                        style={{
-                          ...estilos.td,
-                          maxWidth: '280px',
-                          overflow: 'hidden',
-                          textAlign: 'left',
-                          textOverflow: 'ellipsis',
-                        }}
-                        title={linha.nome}
-                      >
-                        {linha.nome}
-                      </td>
-                      <td style={{ ...estilos.td, textAlign: 'left' }}>
-                        {linha.plataforma ? (
-                          <Tag color={(COR_PLATAFORMA[linha.plataforma] ?? 'gray') as 'gray'}>
-                            {ROTULO_PLATAFORMA[linha.plataforma] ?? linha.plataforma}
-                          </Tag>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td style={estilos.td}>{formatarMoedaBrl(linha.totais.gasto)}</td>
-                      <td style={estilos.td}>{formatarNumero(linha.totais.cliques)}</td>
-                      <td style={estilos.td}>{formatarPercentual(linha.indicadores.ctr)}</td>
-                      <td style={estilos.td}>{formatarNumero(linha.totais.leads)}</td>
-                      <td style={estilos.td}>{formatarMoedaBrl(linha.indicadores.cpl)}</td>
-                      <td style={estilos.td}>{formatarNumero(linha.vendas)}</td>
-                      <td style={estilos.td}>{formatarMoedaBrl(linha.receita)}</td>
-                      <td style={estilos.td}>{formatarMoedaBrl(linha.indicadores.cpa)}</td>
-                      <td style={{ ...estilos.td, fontWeight: theme.font.weight.semiBold }}>
-                        {formatarRoas(linha.indicadores.roas)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <TabelaResultadoCampanhas
+            linhas={resumo.linhas}
+            totalAnuncio={resumo.resultado.totalAnuncio}
+            totalGeral={resumo.resultado.totalGeral}
+            renovacoesSemOrigem={resumo.resultado.renovacoesSemOrigem}
+            ordem={ordem}
+            aoMudarOrdem={setOrdem}
+            vendasDisponiveis={vendasDisponiveis}
+          />
 
-          {resumo.anuncios.length > 0 ? (
-            <section style={estilos.secao} aria-label="Resultado por anúncio">
-              <Heading level={2} size="lg">
-                Por anúncio
-              </Heading>
-              <Text size="sm" color="tertiary">
-                Os 20 anúncios do Meta com mais gasto. A venda só conta para o anúncio quando o link do anúncio leva o
-                código dele (padrão de UTM no README do módulo).
-              </Text>
-              <div style={estilos.tabelaWrapper}>
-                <table style={estilos.tabela}>
-                  <thead>
-                    <tr>
-                      <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Anúncio</th>
-                      <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Conjunto</th>
-                      <th scope="col" style={{ ...estilos.th, textAlign: 'left' }}>Campanha</th>
-                      <th scope="col" style={estilos.th}>Gasto</th>
-                      <th scope="col" style={estilos.th}>Cliques</th>
-                      <th scope="col" style={estilos.th}>Taxa de clique</th>
-                      <th scope="col" style={estilos.th}>Leads</th>
-                      <th scope="col" style={estilos.th}>Custo por lead</th>
-                      <th scope="col" style={estilos.th}>Vendas</th>
-                      <th scope="col" style={estilos.th}>Receita</th>
-                      <th scope="col" style={estilos.th}>Vendas por R$ 1 gasto</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {resumo.anuncios.map((linha) => {
-                      const indicadores = calcularIndicadores({
-                        totais: { ...linha, visitas: 0, conversoes: 0 },
-                        receita: linha.receita,
-                        vendas: linha.vendas,
-                      });
-                      const textoLongo: CSSProperties = {
-                        ...estilos.td,
-                        maxWidth: '220px',
-                        overflow: 'hidden',
-                        textAlign: 'left',
-                        textOverflow: 'ellipsis',
-                      };
-                      const campanha = linha.campanhaId ? resumo.nomeCampanha[linha.campanhaId] : null;
-
-                      return (
-                        <tr key={linha.idAnuncio}>
-                          <td style={textoLongo} title={linha.anuncio ?? linha.idAnuncio}>
-                            {linha.anuncio ?? linha.idAnuncio}
-                          </td>
-                          <td style={textoLongo} title={linha.conjunto ?? ''}>
-                            {linha.conjunto ?? '—'}
-                          </td>
-                          <td style={textoLongo} title={campanha ?? ''}>
-                            {campanha ?? '—'}
-                          </td>
-                          <td style={estilos.td}>{formatarMoedaBrl(linha.gasto)}</td>
-                          <td style={estilos.td}>{formatarNumero(linha.cliques)}</td>
-                          <td style={estilos.td}>{formatarPercentual(indicadores.ctr)}</td>
-                          <td style={estilos.td}>{formatarNumero(linha.leads)}</td>
-                          <td style={estilos.td}>{formatarMoedaBrl(indicadores.cpl)}</td>
-                          <td style={estilos.td}>{formatarNumero(linha.vendas)}</td>
-                          <td style={estilos.td}>{formatarMoedaBrl(linha.receita)}</td>
-                          <td style={{ ...estilos.td, fontWeight: theme.font.weight.semiBold }}>
-                            {formatarRoas(indicadores.roas)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+          {resumo.resultado.criativos.length > 0 ? (
+            <TabelaResultadoCriativos
+              linhas={resumo.resultado.criativos}
+              criativosSemCampanha={resumo.resultado.criativosSemCampanha}
+              nomeCampanha={resumo.nomeCampanha}
+              ordem={ordem}
+              aoMudarOrdem={setOrdem}
+              vendasDisponiveis={vendasDisponiveis}
+              limite={LIMITE_CRIATIVOS}
+            />
           ) : null}
 
           <section style={estilos.secao} aria-label="Gasto por plataforma">

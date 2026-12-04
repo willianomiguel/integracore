@@ -28,7 +28,7 @@ export default defineLogicFunction({
   universalIdentifier: ASSISTENTE_UNIVERSAL_IDENTIFIERS.logicFunctions.trafegoDesempenho,
   name: 'trafego_desempenho',
   description:
-    'Desempenho do tráfego pago (padrão: últimos 30 dias), no total e por campanha: gasto, receita atribuída (vendas aprovadas ligadas à campanha), ROAS, ROI, CPA e vendas. Os números são os mesmos do Painel de Tráfego. Use para "qual campanha dá mais retorno?", "quanto gastamos em anúncios?". ROI e ROAS vêm null quando não houve gasto.',
+    'Desempenho do tráfego pago (padrão: últimos 30 dias), no total e por campanha: gasto, receita de compra nova (vendas aprovadas ligadas à campanha, NOVA_COMPRA ou sem tipo), ROAS, lucro (líquido novo − gasto), ROI, CPA e vendas novas; renovações e upgrades vêm à parte e ficam fora do ROAS. Período por dataEvento em Brasília. Os números são os mesmos do Painel de Tráfego. Use para "qual campanha dá mais retorno?", "quanto gastamos em anúncios?". ROI e ROAS vêm null quando não houve gasto.',
   timeoutSeconds: 30,
   handler,
   toolTriggerSettings: { inputSchema: trafegoDesempenhoInputSchema },

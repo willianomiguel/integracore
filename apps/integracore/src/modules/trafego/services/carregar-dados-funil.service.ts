@@ -1,6 +1,7 @@
 import { STATUS_VENDA_APROVADA } from 'src/modules/trafego/constants/trafego-constantes';
 import { listarTodos } from 'src/modules/trafego/services/listar-todos.service';
 import { type TotaisMetricas } from 'src/modules/trafego/types/totais-metricas';
+import { ehAquisicao } from 'src/modules/trafego/utils/classificar-tipo-cobranca.util';
 import { mapearNoMetrica } from 'src/modules/trafego/utils/mapear-no-metrica.util';
 import { microsParaReais } from 'src/modules/trafego/utils/micros-para-reais.util';
 import { somarMetricas } from 'src/modules/trafego/utils/somar-metricas.util';
@@ -21,6 +22,8 @@ export type DadosFunil = {
   datasLead: Array<string | null>;
   datasCheckout: Array<string | null>;
   vendasAprovadas: Array<{ dataEvento: string | null; valor: number; valorLiquido: number | null }>;
+  // Motivo quando as vendas não puderam ser lidas (ex.: campo novo ainda não existe no workspace): a tela mostra aviso, não erro.
+  avisoVendas: string | null;
 };
 
 export const carregarFunil = async (id: string): Promise<FunilRegistro | null> => {
@@ -49,6 +52,20 @@ export const carregarFunil = async (id: string): Promise<FunilRegistro | null> =
   };
 };
 
+// As vendas usam campos novos (tipoCobranca): se a consulta falhar, o funil segue sem receita e avisa, em vez de quebrar.
+const lerVendas = async (
+  parametros: Parameters<typeof listarTodos>[0],
+): Promise<{ vendas: Array<Record<string, any>>; aviso: string | null }> => {
+  try {
+    return { vendas: await listarTodos(parametros), aviso: null };
+  } catch (erro) {
+    return {
+      vendas: [],
+      aviso: `Não foi possível ler as vendas (${erro instanceof Error ? erro.message : String(erro)}). Receita, ROAS e custo por venda ficam indisponíveis.`,
+    };
+  }
+};
+
 // Lê métricas, pessoas e vendas das campanhas do funil. As datas de lead/checkout vêm sem filtro de período
 // (filtradas na tela pelo horário de Brasília); métricas e vendas já vêm a partir de `inicio`.
 export const carregarDadosFunil = async ({
@@ -67,10 +84,11 @@ export const carregarDadosFunil = async ({
       datasLead: [],
       datasCheckout: [],
       vendasAprovadas: [],
+      avisoVendas: null,
     };
   }
 
-  const [metricas, pessoas, vendas] = await Promise.all([
+  const [metricas, pessoas, resultadoVendas] = await Promise.all([
     listarTodos({
       plural: 'metricasTrafego',
       tipoFiltro: 'MetricaTrafegoFilterInput',
@@ -84,10 +102,10 @@ export const carregarDadosFunil = async ({
       campos: 'dataLead dataCheckout',
       filtro: { campanhaOrigemId: { in: campanhaIds } },
     }),
-    listarTodos({
+    lerVendas({
       plural: 'vendas',
       tipoFiltro: 'VendaFilterInput',
-      campos: 'dataEvento valor { amountMicros } valorLiquido { amountMicros }',
+      campos: 'dataEvento tipoCobranca valor { amountMicros } valorLiquido { amountMicros }',
       filtro: {
         campanhaId: { in: campanhaIds },
         status: { in: [STATUS_VENDA_APROVADA] },
@@ -98,6 +116,7 @@ export const carregarDadosFunil = async ({
       },
     }),
   ]);
+  const vendas = resultadoVendas.vendas;
 
   const linhas = metricas.map(mapearNoMetrica);
   const visitasSite = somarMetricas(linhas.filter((linha) => linha.origem === 'SITE')).visitas;
@@ -107,7 +126,9 @@ export const carregarDadosFunil = async ({
     visitas: visitasSite > 0 ? visitasSite : somarMetricas(linhas).visitas,
     datasLead: pessoas.map((pessoa) => pessoa.dataLead ?? null),
     datasCheckout: pessoas.map((pessoa) => pessoa.dataCheckout ?? null),
-    vendasAprovadas: vendas.map((venda) => ({
+    // Renovação e upgrade são receita recorrente de quem já era cliente: não entram no retorno do funil.
+    avisoVendas: resultadoVendas.aviso,
+    vendasAprovadas: vendas.filter((venda) => ehAquisicao({ tipoCobranca: venda.tipoCobranca as string | null | undefined })).map((venda) => ({
       dataEvento: venda.dataEvento ?? null,
       valor: microsParaReais(venda.valor?.amountMicros),
       valorLiquido:

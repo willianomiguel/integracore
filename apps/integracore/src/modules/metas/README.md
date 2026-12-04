@@ -11,7 +11,7 @@ Relações: `meta.metaPai ↔ meta.submetas` e `meta.responsavel ↔ workspaceMe
 
 ## Fontes automáticas (valor atual)
 Calculadas dentro de [início, fim]:
-- Faturamento bruto / líquido: soma de `venda.valor` / `venda.valorLiquido` (ou valor) com status APROVADA, por `dataEvento`.
+- Faturamento bruto / líquido: soma de `venda.valor` / líquido (`valorLiquido`, ou valor − taxaGateway − valorRepasses; sem líquido nem taxa fica de fora) com status APROVADA, por `dataEvento`.
 - Vendas aprovadas: quantidade de vendas APROVADA.
 - Taxa de chargeback: chargebacks ÷ (aprovadas + reembolsadas + chargeback) × 100.
 - Lucro: entradas − saídas pagas no financeiro (por `data`).

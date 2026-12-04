@@ -6,6 +6,9 @@ export type ResumoVendas = {
   fim: string;
   faturamentoBruto: number;
   faturamentoLiquido: number;
+  // Aprovadas sem líquido nem taxa informados pelo gateway: ficam fora do líquido.
+  quantidadeSemLiquido: number;
+  valorSemLiquido: number;
   quantidadeAprovadas: number;
   quantidadePagas: number;
   ticketMedio: number;

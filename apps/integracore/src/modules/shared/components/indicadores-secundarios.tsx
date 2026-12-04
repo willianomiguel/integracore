@@ -4,7 +4,7 @@ import { FONTE_NUMEROS } from 'src/modules/shared/constants/estilo-pagina';
 import { type IndicadorPainel } from 'src/modules/shared/types/indicador-painel';
 
 // Números de apoio numa linha simples, sem moldura, abaixo dos principais.
-// O tom pinta só o detalhe (como nos principais); o valor fica sempre na cor normal.
+// O tom pinta o detalhe (como nos principais); sem detalhe, o valor ganha a cor do tom.
 export const IndicadoresSecundarios = ({
   itens,
   rotulo,
@@ -41,7 +41,7 @@ export const IndicadoresSecundarios = ({
               fontFamily: FONTE_NUMEROS,
               fontSize: theme.font.size.md,
               fontVariantNumeric: 'tabular-nums',
-              color: theme.font.color.primary,
+              color: item.tom && item.detalhe === undefined ? corDoTom(item.tom) : theme.font.color.primary,
               overflowWrap: 'anywhere',
             }}
           >

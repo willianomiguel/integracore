@@ -1,6 +1,9 @@
 import { type GatewayPagamento } from 'src/modules/vendas/types/gateway-pagamento';
 import { type MetodoPagamento } from 'src/modules/vendas/types/metodo-pagamento';
+import { type TipoCobranca } from 'src/modules/vendas/types/tipo-cobranca';
 import { type VendaStatus } from 'src/modules/vendas/types/venda-status';
+
+import { type Repasse } from 'src/modules/vendas/types/repasse';
 
 type Moeda = { amountMicros: number; currencyCode: string };
 
@@ -13,6 +16,9 @@ export type DadosVendaRegistro = {
   valor?: Moeda;
   valorLiquido?: Moeda;
   taxaGateway?: Moeda;
+  valorRepasses?: Moeda;
+  repasses?: Repasse[];
+  divisaoResumo?: string;
   metodoPagamento?: MetodoPagamento;
   parcelas?: number;
   clienteNome?: string;
@@ -26,4 +32,6 @@ export type DadosVendaRegistro = {
   utmTerm?: string;
   fbclid?: string;
   clienteTelefone?: string;
+  tipoCobranca?: TipoCobranca;
+  idAssinatura?: string;
 };

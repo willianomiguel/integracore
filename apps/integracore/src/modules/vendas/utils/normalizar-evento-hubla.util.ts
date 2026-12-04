@@ -1,4 +1,6 @@
+import { type TipoCobranca } from 'src/modules/vendas/types/tipo-cobranca';
 import { type ObjetoJson } from 'src/modules/vendas/types/objeto-json';
+import { type Repasse } from 'src/modules/vendas/types/repasse';
 import { type ResultadoNormalizacao } from 'src/modules/vendas/types/resultado-normalizacao';
 import { type VendaStatus } from 'src/modules/vendas/types/venda-status';
 import { ehObjetoJson } from 'src/modules/vendas/utils/eh-objeto-json.util';
@@ -6,6 +8,7 @@ import { lerDataIso } from 'src/modules/vendas/utils/ler-data-iso.util';
 import { lerNumero } from 'src/modules/vendas/utils/ler-numero.util';
 import { lerObjeto } from 'src/modules/vendas/utils/ler-objeto.util';
 import { lerTexto } from 'src/modules/vendas/utils/ler-texto.util';
+import { resumirDivisaoRepasses } from 'src/modules/vendas/utils/resumir-divisao-repasses.util';
 import { normalizarMetodoPagamento } from 'src/modules/vendas/utils/normalizar-metodo-pagamento.util';
 
 type Mapeamento = { status: VendaStatus; motivo?: string };
@@ -24,6 +27,14 @@ const SUFIXO_TIPO_FATURA: Record<string, string> = {
   upgrade: 'upgrade',
 };
 
+// invoice.type da Hubla: sell = compra inicial (valor visto em produção); renewal e upgrade vêm da documentação
+// da API. standalone (cobrança avulsa sem checkout) e valores desconhecidos ficam sem tipo (null).
+const TIPO_COBRANCA_HUBLA: Record<string, TipoCobranca> = {
+  sell: 'NOVA_COMPRA',
+  renewal: 'RENOVACAO',
+  upgrade: 'UPGRADE',
+};
+
 const centavosParaReais = (centavos: unknown): number | null => {
   const numero = lerNumero(centavos);
 
@@ -34,16 +45,76 @@ const lista = (valor: unknown): ObjetoJson[] =>
   Array.isArray(valor) ? valor.filter(ehObjetoJson) : [];
 
 // Soma, em reais, o que os recebedores de um papel levam da fatura (seller = líquido, platform = taxa da Hubla).
-const somarRecebedores = (recebedores: ObjetoJson[], papel: string): number | null => {
+// Recebedor com valor inválido (negativo, maior que a fatura, não numérico) não entra na soma.
+const somarRecebedores = (recebedores: ObjetoJson[], papel: string, totalFatura: number | null): number | null => {
   const doPapel = recebedores.filter((recebedor) => lerTexto(recebedor.role) === papel);
 
   if (doPapel.length === 0) {
     return null;
   }
 
-  const centavos = doPapel.reduce((soma, recebedor) => soma + (lerNumero(recebedor.totalCents) ?? 0), 0);
+  const centavos = doPapel.reduce(
+    (soma, recebedor) => soma + (lerCentavosRecebedor(recebedor.totalCents, totalFatura) ?? 0),
+    0,
+  );
 
-  return Math.round(centavos) / 100;
+  return centavos / 100;
+};
+
+const ROTULOS_RECEBEDOR: Record<string, string> = {
+  seller: 'Você (produtor)',
+  platform: 'Hubla (taxa)',
+  partner: 'Co-produtor',
+  coproducer: 'Co-produtor',
+  'co-producer': 'Co-produtor',
+  affiliate: 'Afiliado',
+};
+
+// Centavos válidos: inteiro finito entre 0 e o total da fatura; fora disso fica sem informação.
+const lerCentavosRecebedor = (valor: unknown, totalFatura: number | null): number | null => {
+  const numero = lerNumero(valor);
+
+  if (numero === null || numero < 0 || (totalFatura !== null && numero > totalFatura)) {
+    return null;
+  }
+
+  return Math.round(numero);
+};
+
+// Lista toda a divisão do valor (receivers[]: role, name, id, totalCents). Sem recebedores = null.
+// O e-mail do recebedor não é guardado (minimização de dado pessoal de terceiros).
+const montarRepasses = (recebedores: ObjetoJson[], totalFatura: number | null): Repasse[] | null => {
+  if (recebedores.length === 0) {
+    return null;
+  }
+
+  return recebedores.map((recebedor) => {
+    const papel = lerTexto(recebedor.role) ?? 'desconhecido';
+
+    return {
+      papel,
+      rotulo: Object.prototype.hasOwnProperty.call(ROTULOS_RECEBEDOR, papel) ? ROTULOS_RECEBEDOR[papel] : papel,
+      nome: lerTexto(recebedor.name),
+      identificador: lerTexto(recebedor.id),
+      valorCentavos: lerCentavosRecebedor(recebedor.totalCents, totalFatura),
+    };
+  });
+};
+
+// Soma, em reais, o que foi para recebedores que não são o produtor nem a plataforma.
+// Terceiro com valor desconhecido (null) torna a soma desconhecida (null), nunca 0.
+const somarRepasses = (repasses: Repasse[] | null): number | null => {
+  if (repasses === null) {
+    return null;
+  }
+
+  const terceiros = repasses.filter((repasse) => repasse.papel !== 'seller' && repasse.papel !== 'platform');
+
+  if (terceiros.some((repasse) => repasse.valorCentavos === null)) {
+    return null;
+  }
+
+  return terceiros.reduce((soma, repasse) => soma + (repasse.valorCentavos ?? 0), 0) / 100;
 };
 
 const statusDoEvento = (tipoEvento: string, corpo: ObjetoJson, fatura: ObjetoJson): Mapeamento | 'IGNORAR' => {
@@ -111,9 +182,12 @@ export const normalizarEventoHubla = (corpo: unknown): ResultadoNormalizacao => 
   const recebedores = lista(fatura.receivers);
   const produto =
     lerTexto(lerObjeto(evento, 'product').name) ?? lerTexto(lista(evento.products)[0]?.name);
+  const tipoFatura = lerTexto(fatura.type)?.toLowerCase() ?? '';
   const sufixo = SUFIXO_TIPO_FATURA[lerTexto(fatura.type) ?? ''];
   const nome = [lerTexto(pagador.firstName), lerTexto(pagador.lastName)].filter(Boolean).join(' ');
   const parcelas = lerNumero(fatura.installments);
+  const totalFatura = lerNumero(valores.totalCents);
+  const repasses = montarRepasses(recebedores, totalFatura);
   const aprovada = mapeamento.status === 'APROVADA';
 
   return {
@@ -125,8 +199,11 @@ export const normalizarEventoHubla = (corpo: unknown): ResultadoNormalizacao => 
       status: mapeamento.status,
       moeda: lerTexto(fatura.currency)?.toUpperCase() ?? 'BRL',
       valor: centavosParaReais(valores.totalCents) ?? lerNumero(valores.total),
-      valorLiquido: somarRecebedores(recebedores, 'seller'),
-      taxaGateway: somarRecebedores(recebedores, 'platform'),
+      valorLiquido: somarRecebedores(recebedores, 'seller', totalFatura),
+      taxaGateway: somarRecebedores(recebedores, 'platform', totalFatura),
+      valorRepasses: somarRepasses(repasses),
+      repasses,
+      divisaoResumo: resumirDivisaoRepasses(repasses),
       descricao: produto ? (sufixo ? `${produto} · ${sufixo}` : produto) : null,
       metodoPagamento: normalizarMetodoPagamento(lerTexto(fatura.paymentMethod)),
       parcelas: parcelas === null ? null : Math.round(parcelas),
@@ -143,6 +220,10 @@ export const normalizarEventoHubla = (corpo: unknown): ResultadoNormalizacao => 
       utmContent: lerTexto(utm.content),
       utmTerm: lerTexto(utm.term),
       fbclid: lerTexto(lerObjeto(sessao, 'cookies').fbclid),
+      idAssinatura: lerTexto(fatura.subscriptionId),
+      tipoCobranca: Object.prototype.hasOwnProperty.call(TIPO_COBRANCA_HUBLA, tipoFatura)
+        ? TIPO_COBRANCA_HUBLA[tipoFatura]
+        : null,
     },
   };
 };

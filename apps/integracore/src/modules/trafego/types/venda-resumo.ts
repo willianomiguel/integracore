@@ -5,4 +5,6 @@ export type VendaResumo = {
   utmCampaign: string | null;
   status: string | null;
   valor: number;
+  // Veja `VendaExecutivo.tipoCobranca`; renovação e upgrade não entram na receita da campanha.
+  tipoCobranca?: string | null;
 };

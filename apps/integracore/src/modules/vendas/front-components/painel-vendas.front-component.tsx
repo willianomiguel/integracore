@@ -366,6 +366,31 @@ const PainelVendas = () => {
                 ...variacao(dados.metricas.faturamentoBruto, dados.metricasAnteriores.faturamentoBruto),
               },
               {
+                titulo: 'Compras novas',
+                valor: formatarMoedaBrl(dados.metricas.valorComprasNovas),
+                detalhe: `${dados.metricas.quantidadeComprasNovas} ${dados.metricas.quantidadeComprasNovas === 1 ? 'compra' : 'compras'}${dados.metricas.quantidadeSemTipo > 0 ? ` · ${dados.metricas.quantidadeSemTipo} sem tipo informado` : ''}`,
+              },
+              {
+                titulo: 'Renovações',
+                valor: formatarMoedaBrl(dados.metricas.valorRenovacoes),
+                detalhe: `${dados.metricas.quantidadeRenovacoes} ${dados.metricas.quantidadeRenovacoes === 1 ? 'renovação' : 'renovações'}`,
+              },
+              {
+                titulo: 'Upgrades',
+                valor: formatarMoedaBrl(dados.metricas.valorUpgrades),
+                detalhe: `${dados.metricas.quantidadeUpgrades} ${dados.metricas.quantidadeUpgrades === 1 ? 'upgrade' : 'upgrades'}`,
+              },
+              ...(dados.metricas.quantidadeSemLiquido > 0
+                ? [
+                    {
+                      titulo: 'Sem líquido informado',
+                      valor: formatarMoedaBrl(dados.metricas.valorSemLiquido),
+                      detalhe: `${dados.metricas.quantidadeSemLiquido} ${dados.metricas.quantidadeSemLiquido === 1 ? 'venda aprovada sem valor líquido' : 'vendas aprovadas sem valor líquido'}`,
+                      tom: 'negativo' as const,
+                    },
+                  ]
+                : []),
+              {
                 titulo: 'Taxas dos gateways',
                 valor: formatarMoedaBrl(dados.metricas.totalTaxas),
                 detalhe: `${formatarPercentual(dados.metricas.faturamentoBruto > 0 ? dados.metricas.totalTaxas / dados.metricas.faturamentoBruto : 0)} do bruto`,

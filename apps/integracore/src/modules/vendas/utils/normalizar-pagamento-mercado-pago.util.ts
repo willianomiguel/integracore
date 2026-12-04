@@ -40,11 +40,16 @@ export const normalizarPagamentoMercadoPago = (
   const detalhes = lerObjeto(dados, 'transaction_details');
   const metadata = lerObjeto(dados, 'metadata');
   const pagador = lerObjeto(dados, 'payer');
+  // fee_details traz taxas de quem recebe (fee_payer "collector") e de quem paga (fee_payer "payer",
+  // ex.: financing_fee do parcelamento com juros, já embutido no valor cobrado do comprador). Só as do
+  // vendedor são custo da venda; somar as do comprador faria líquido + taxa passar do valor.
+  // Regra pelo campo fee_payer da referência da API v1/payments; não foi possível reconfirmar na doc online.
   const taxas = Array.isArray(dados.fee_details)
-    ? dados.fee_details.reduce<number>(
-        (total, taxa) => total + (lerNumero(lerObjeto(taxa).amount) ?? 0),
-        0,
-      )
+    ? dados.fee_details.reduce<number>((total, taxa) => {
+        const item = lerObjeto(taxa);
+
+        return lerTexto(item.fee_payer) === 'payer' ? total : total + (lerNumero(item.amount) ?? 0);
+      }, 0)
     : null;
   const nome = [lerTexto(pagador.first_name), lerTexto(pagador.last_name)]
     .filter((parte) => parte !== null)

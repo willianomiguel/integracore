@@ -22,6 +22,8 @@ describe('mapearRegistroVenda', () => {
       valor: 197,
       valorLiquido: 187.5,
       taxaGateway: null,
+      valorRepasses: null,
+      tipoCobranca: null,
       dataEvento: '2026-11-10T00:00:00.000Z',
     });
   });
@@ -34,7 +36,15 @@ describe('mapearRegistroVenda', () => {
       valor: 0,
       valorLiquido: null,
       taxaGateway: null,
+      valorRepasses: null,
+      tipoCobranca: null,
       dataEvento: null,
     });
+  });
+});
+
+describe('mapearRegistroVenda: repasses', () => {
+  it('converte valorRepasses de micros para reais', () => {
+    expect(mapearRegistroVenda({ id: '1', valorRepasses: { amountMicros: 30_000_000 } }).valorRepasses).toBe(30);
   });
 });

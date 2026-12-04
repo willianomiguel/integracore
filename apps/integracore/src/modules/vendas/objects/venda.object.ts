@@ -3,6 +3,7 @@ import { defineObject, FieldType } from 'integra-sdk/define';
 import { OBJECTS } from 'src/modules/shared/constants/objects';
 import { GATEWAY_OPCOES } from 'src/modules/vendas/constants/gateway-opcoes';
 import { METODO_PAGAMENTO_OPCOES } from 'src/modules/vendas/constants/metodo-pagamento-opcoes';
+import { TIPO_COBRANCA_OPCOES } from 'src/modules/vendas/constants/tipo-cobranca-opcoes';
 import { VENDA_STATUS_OPCOES } from 'src/modules/vendas/constants/venda-status-opcoes';
 import { VENDAS_IDS } from 'src/modules/vendas/constants/vendas-universal-identifiers';
 
@@ -56,6 +57,33 @@ export default defineObject({
       isNullable: true,
     },
     {
+      universalIdentifier: F.valorRepasses,
+      type: FieldType.CURRENCY,
+      name: 'valorRepasses',
+      label: 'Repasses a terceiros',
+      description: 'Soma do que foi para outros recebedores além de você e da plataforma (co-produtor, afiliado etc.)',
+      icon: 'IconArrowsSplit',
+      isNullable: true,
+    },
+    {
+      universalIdentifier: F.repasses,
+      type: FieldType.RAW_JSON,
+      name: 'repasses',
+      label: 'Divisão do valor (dados)',
+      description: 'Para quem foi cada parte da venda, como o gateway informou: papel, nome, identificador e valor em centavos',
+      icon: 'IconBraces',
+      isNullable: true,
+    },
+    {
+      universalIdentifier: F.divisaoResumo,
+      type: FieldType.TEXT,
+      name: 'divisaoResumo',
+      label: 'Divisão do valor',
+      description: 'Para quem foi cada parte da venda, em texto simples (ex.: Você (produtor): R$ 500,00 · Hubla (taxa): R$ 100,00)',
+      icon: 'IconArrowsSplit',
+      isNullable: true,
+    },
+    {
       universalIdentifier: F.status,
       type: FieldType.SELECT,
       name: 'status',
@@ -90,6 +118,25 @@ export default defineObject({
       icon: 'IconCreditCard',
       isNullable: true,
       options: METODO_PAGAMENTO_OPCOES,
+    },
+    {
+      universalIdentifier: F.tipoCobranca,
+      type: FieldType.SELECT,
+      name: 'tipoCobranca',
+      label: 'Tipo de cobrança',
+      description: 'Compra nova, renovação de assinatura ou upgrade. Vazio = o gateway não informou.',
+      icon: 'IconRepeat',
+      isNullable: true,
+      options: TIPO_COBRANCA_OPCOES,
+    },
+    {
+      universalIdentifier: F.idAssinatura,
+      type: FieldType.TEXT,
+      name: 'idAssinatura',
+      label: 'ID da assinatura',
+      description: 'Identificador da assinatura no gateway; a compra nova e as renovações da mesma assinatura têm o mesmo valor.',
+      icon: 'IconLink',
+      isNullable: true,
     },
     {
       universalIdentifier: F.parcelas,

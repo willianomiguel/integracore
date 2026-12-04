@@ -13,4 +13,15 @@ describe('somarReceitaPorCampanha', () => {
       ]),
     ).toEqual({ c1: { receita: 150, vendas: 2 } });
   });
+
+  it('leaves renewals and upgrades out, and counts a sale without type', () => {
+    expect(
+      somarReceitaPorCampanha([
+        { id: '1', campanhaId: 'c1', utmCampaign: null, status: 'APROVADA', valor: 100, tipoCobranca: 'NOVA_COMPRA' },
+        { id: '2', campanhaId: 'c1', utmCampaign: null, status: 'APROVADA', valor: 50, tipoCobranca: null },
+        { id: '3', campanhaId: 'c1', utmCampaign: null, status: 'APROVADA', valor: 300, tipoCobranca: 'RENOVACAO' },
+        { id: '4', campanhaId: 'c1', utmCampaign: null, status: 'APROVADA', valor: 400, tipoCobranca: 'UPGRADE' },
+      ]),
+    ).toEqual({ c1: { receita: 150, vendas: 2 } });
+  });
 });

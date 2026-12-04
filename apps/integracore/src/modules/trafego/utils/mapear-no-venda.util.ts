@@ -10,5 +10,6 @@ export const mapearNoVenda = (no: Record<string, unknown>): VendaResumo => {
     utmCampaign: (no.utmCampaign as string | null) ?? null,
     status: (no.status as string | null) ?? null,
     valor: microsParaReais(valor?.amountMicros),
+    tipoCobranca: (no.tipoCobranca as string | null) ?? null,
   };
 };

@@ -70,3 +70,31 @@ describe('normalizarPagamentoMercadoPago', () => {
     expect(normalizarPagamentoMercadoPago({}, 'x')).toMatchObject({ tipo: 'IGNORADO', idExterno: null });
   });
 });
+
+describe('normalizarPagamentoMercadoPago: taxas pagas pelo comprador', () => {
+  it('soma só as taxas que o vendedor paga (ignora fee_payer payer, como financing_fee)', () => {
+    const resultado = normalizarPagamentoMercadoPago(
+      {
+        ...pagamento,
+        transaction_amount: 330,
+        transaction_details: { net_received_amount: 315.15 },
+        fee_details: [
+          { type: 'mercadopago_fee', fee_payer: 'collector', amount: 14.85 },
+          { type: 'financing_fee', fee_payer: 'payer', amount: 33 },
+        ],
+      },
+      'payment.updated',
+    );
+
+    expect(resultado).toMatchObject({ tipo: 'VENDA', venda: { valorLiquido: 315.15, taxaGateway: 14.85 } });
+  });
+
+  it('com só taxa do comprador a taxa do vendedor é zero', () => {
+    const resultado = normalizarPagamentoMercadoPago(
+      { ...pagamento, fee_details: [{ type: 'financing_fee', fee_payer: 'payer', amount: 10 }] },
+      'x',
+    );
+
+    expect(resultado).toMatchObject({ venda: { taxaGateway: 0 } });
+  });
+});

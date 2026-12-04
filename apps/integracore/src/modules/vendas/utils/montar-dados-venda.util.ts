@@ -17,6 +17,9 @@ export const montarDadosVenda = (venda: VendaNormalizada): DadosVendaRegistro =>
     valor: moeda(venda.valor, codigoMoeda),
     valorLiquido: moeda(venda.valorLiquido, codigoMoeda),
     taxaGateway: moeda(venda.taxaGateway, codigoMoeda),
+    valorRepasses: moeda(venda.valorRepasses, codigoMoeda),
+    repasses: venda.repasses ?? undefined,
+    divisaoResumo: venda.divisaoResumo ?? undefined,
     descricao: venda.descricao ?? undefined,
     metodoPagamento: venda.metodoPagamento ?? undefined,
     parcelas: venda.parcelas ?? undefined,
@@ -33,6 +36,8 @@ export const montarDadosVenda = (venda: VendaNormalizada): DadosVendaRegistro =>
     utmTerm: venda.utmTerm ?? undefined,
     fbclid: venda.fbclid ?? undefined,
     clienteTelefone: venda.clienteTelefone ?? undefined,
+    tipoCobranca: venda.tipoCobranca ?? undefined,
+    idAssinatura: venda.idAssinatura ?? undefined,
   };
 
   return Object.fromEntries(

@@ -1,4 +1,6 @@
 import { type VendaExecutivo } from 'src/modules/trafego/types/venda-executivo';
+import { ehAquisicao } from 'src/modules/trafego/utils/classificar-tipo-cobranca.util';
+import { classificarOrigemVenda } from 'src/modules/trafego/utils/classificar-origem-venda.util';
 import {
   centavos,
   foiDevolvida,
@@ -7,7 +9,7 @@ import {
   vendasNoPeriodo,
 } from 'src/modules/trafego/utils/regras-faturamento.util';
 
-export type AgrupamentoFaturamento = 'origem' | 'campanha' | 'produto' | 'gateway';
+export type AgrupamentoFaturamento = 'tipo' | 'cobranca' | 'origem' | 'campanha' | 'produto' | 'gateway';
 
 export type LinhaOrigemFaturamento = {
   chave: string;
@@ -32,7 +34,15 @@ const ROTULO_GATEWAY: Record<string, string> = {
   HUBLA: 'Hubla',
 };
 
+const ROTULO_COBRANCA: Record<string, string> = {
+  NOVA_COMPRA: 'Compra nova',
+  RENOVACAO: 'Renovação da assinatura',
+  UPGRADE: 'Upgrade de plano',
+};
+
 const SEM_INFORMACAO: Record<AgrupamentoFaturamento, string> = {
+  tipo: 'Compra nova orgânica / sem origem',
+  cobranca: 'Compra nova (tipo não informado pelo gateway)',
   origem: 'Sem origem registrada',
   campanha: 'Sem campanha registrada',
   produto: 'Produto não informado',
@@ -50,7 +60,23 @@ const grupoDaVenda = (
   venda: VendaExecutivo,
   agrupamento: AgrupamentoFaturamento,
   nomeCampanha: Record<string, string | null>,
+  plataformaPorCampanha: Record<string, string | null>,
 ): { chave: string; rotulo: string } | null => {
+  if (agrupamento === 'tipo') {
+    // Três grupos, os mesmos dos três cartões: compra nova de anúncio, compra nova orgânica e renovações/upgrades.
+    if (!ehAquisicao(venda)) return { chave: 'renovacao', rotulo: 'Renovações e upgrades' };
+
+    return classificarOrigemVenda(venda, plataformaPorCampanha) === 'ANUNCIO'
+      ? { chave: 'anuncio', rotulo: 'Compra nova de anúncio' }
+      : { chave: 'organica', rotulo: 'Compra nova orgânica / sem origem' };
+  }
+
+  if (agrupamento === 'cobranca') {
+    const tipoCobranca = texto(venda.tipoCobranca);
+
+    return tipoCobranca ? { chave: tipoCobranca, rotulo: ROTULO_COBRANCA[tipoCobranca] ?? tipoCobranca } : null;
+  }
+
   if (agrupamento === 'origem') {
     const origem = texto(venda.utmSource);
 
@@ -90,7 +116,7 @@ export const vendasDoFaturamento = (vendas: VendaExecutivo[], inicio: string, fi
     .filter(foiPaga)
     .sort((a, b) => (b.dataEvento ?? '').localeCompare(a.dataEvento ?? ''));
 
-// Faturamento do período aberto por origem, campanha, produto ou gateway. A soma das linhas é
+// Faturamento do período aberto por tipo (anúncio ou orgânica), compra nova / renovação, origem, campanha, produto ou gateway. A soma das linhas é
 // exatamente o cartão Faturamento (e a da receita líquida, o cartão Receita líquida).
 export const detalharFaturamento = ({
   vendas,
@@ -98,12 +124,14 @@ export const detalharFaturamento = ({
   fim,
   agrupamento,
   nomeCampanha = {},
+  plataformaPorCampanha = {},
 }: {
   vendas: VendaExecutivo[];
   inicio: string;
   fim: string;
   agrupamento: AgrupamentoFaturamento;
   nomeCampanha?: Record<string, string | null>;
+  plataformaPorCampanha?: Record<string, string | null>;
 }): LinhaOrigemFaturamento[] => {
   const grupos = new Map<
     string,
@@ -112,7 +140,7 @@ export const detalharFaturamento = ({
   let total = 0;
 
   for (const venda of vendasDoFaturamento(vendas, inicio, fim)) {
-    const grupo = grupoDaVenda(venda, agrupamento, nomeCampanha);
+    const grupo = grupoDaVenda(venda, agrupamento, nomeCampanha, plataformaPorCampanha);
     const chave = grupo?.chave ?? '__sem__';
     const atual = grupos.get(chave) ?? {
       rotulo: grupo?.rotulo ?? SEM_INFORMACAO[agrupamento],

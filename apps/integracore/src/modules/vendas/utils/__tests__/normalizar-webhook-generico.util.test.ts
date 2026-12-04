@@ -46,6 +46,8 @@ describe('normalizarWebhookGenerico', () => {
         utmTerm: null,
         fbclid: null,
         clienteTelefone: null,
+        tipoCobranca: null,
+        idAssinatura: null,
       },
     });
   });
